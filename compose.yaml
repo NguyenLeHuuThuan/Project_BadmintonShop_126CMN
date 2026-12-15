@@ -1,0 +1,135 @@
+name: cnm-badminton
+
+services:
+    php:
+        build:
+            context: './services/php/docker/8.4'
+            dockerfile: Dockerfile
+            args:
+                WWWGROUP: '${WWWGROUP:-1000}'
+        image: 'sail-8.4/app'
+        extra_hosts:
+            - 'host.docker.internal:host-gateway'
+        ports:
+            - '127.0.0.1:${APP_PORT:-8000}:80'
+        environment:
+            WWWUSER: '${WWWUSER:-1000}'
+            LARAVEL_SAIL: 1
+            DB_DATABASE: '${DB_DATABASE:-badminton_shop}'
+            DB_USERNAME: '${DB_USERNAME:-sail}'
+            DB_PASSWORD: '${DB_PASSWORD:-password}'
+            XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
+            XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
+            IGNITION_LOCAL_SITES_PATH: '${PWD}/services/php'
+        volumes:
+            - './services/php:/var/www/html'
+        networks:
+            - badminton-net
+        depends_on:
+            mysql:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+
+    frontend:
+        build:
+            context: './services/frontend'
+            dockerfile: Dockerfile
+        ports:
+            - '127.0.0.1:${FRONTEND_PORT:-5173}:5173'
+        environment:
+            VITE_API_URL: 'http://localhost:${APP_PORT:-8000}/api'
+            VITE_CHATBOT_URL: 'http://localhost:${FASTAPI_PORT:-8001}/api'
+        volumes:
+            - './services/frontend:/app'
+            - '/app/node_modules'
+        networks:
+            - badminton-net
+        depends_on:
+            - php
+
+    fastapi:
+        build:
+            context: './services/fastapi'
+            dockerfile: Dockerfile
+        ports:
+            - '127.0.0.1:${FASTAPI_PORT:-8001}:8000'
+        environment:
+            LARAVEL_API_URL: 'http://php/api'
+            DB_HOST: 'mysql'
+            DB_PORT: '3306'
+            DB_DATABASE: '${DB_DATABASE:-badminton_shop}'
+            DB_USERNAME: '${DB_USERNAME:-sail}'
+            DB_PASSWORD: '${DB_PASSWORD:-password}'
+        volumes:
+            - './services/fastapi/app:/app/app'
+        command: ['uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000', '--reload']
+        networks:
+            - badminton-net
+        depends_on:
+            mysql:
+                condition: service_healthy
+        healthcheck:
+            test: ['CMD', 'python', '-c', 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=3)']
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 10s
+
+    mysql:
+        image: 'mysql:8.4'
+        ports:
+            - '127.0.0.1:${FORWARD_DB_PORT:-3307}:3306'
+        environment:
+            MYSQL_ROOT_PASSWORD: '${DB_PASSWORD:-password}'
+            MYSQL_ROOT_HOST: '%'
+            MYSQL_DATABASE: '${DB_DATABASE:-badminton_shop}'
+            MYSQL_USER: '${DB_USERNAME:-sail}'
+            MYSQL_PASSWORD: '${DB_PASSWORD:-password}'
+            MYSQL_ALLOW_EMPTY_PASSWORD: 1
+            MYSQL_EXTRA_OPTIONS: '${MYSQL_EXTRA_OPTIONS:-}'
+        volumes:
+            - 'badminton-mysql:/var/lib/mysql'
+            - './services/php/docker/mysql/create-testing-database.sh:/docker-entrypoint-initdb.d/10-create-testing-database.sh'
+            # Bỏ comment dòng dưới CHỈ KHI muốn MySQL tự import file SQL mẫu thay cho `php artisan migrate --seed`:
+            # - './database/badminton_shop.sql:/docker-entrypoint-initdb.d/20-badminton-shop.sql'
+        networks:
+            - badminton-net
+        healthcheck:
+            test:
+                - CMD
+                - mysqladmin
+                - ping
+                - '-p${DB_PASSWORD:-password}'
+            interval: 5s
+            retries: 20
+            start_period: 30s
+            timeout: 5s
+
+    redis:
+        image: 'redis:alpine'
+        ports:
+            - '127.0.0.1:${FORWARD_REDIS_PORT:-6380}:6379'
+        volumes:
+            - 'badminton-redis:/data'
+        networks:
+            - badminton-net
+        healthcheck:
+            test:
+                - CMD
+                - redis-cli
+                - ping
+            interval: 5s
+            retries: 20
+            start_period: 30s
+            timeout: 5s
+
+networks:
+    badminton-net:
+        driver: bridge
+
+volumes:
+    badminton-mysql:
+        driver: local
+    badminton-redis:
+        driver: local

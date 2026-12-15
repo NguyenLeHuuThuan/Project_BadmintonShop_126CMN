@@ -1,0 +1,17 @@
+* text=auto eol=lf
+
+*.blade.php diff=html
+*.css diff=css
+*.html diff=html
+*.js diff=javascript
+*.jsx diff=javascript
+*.md diff=markdown
+*.php diff=php
+*.py diff=python
+*.sh text eol=lf
+start-container text eol=lf
+*.sql diff=sql
+
+/.github export-ignore
+CHANGELOG.md export-ignore
+.styleci.yml export-ignore

@@ -1,31 +1,44 @@
-/vendor/
-node_modules/
-npm-debug.log
-yarn-error.log
+# OS & IDE
+.DS_Store
+Thumbs.db
+/.codex/
+/.cursor/
+/.idea/
+/.vscode/
 
-# Laravel 4 specific
-bootstrap/compiled.php
-app/storage/
-
-# Laravel 5 & Lumen specific
-public/storage
-public/hot
-
-# Laravel 5 & Lumen specific with changed public path
-public_html/storage
-public_html/hot
-
-storage/*.key
+# Environment files
 .env
-Homestead.yaml
-Homestead.json
-/.vagrant
-.phpunit.result.cache
-/.phpunit.cache
+.env.*
+!.env.example
+services/*/.env
+services/*/.env.*
+!services/*/.env.example
 
-/public/build
-/storage/pail
-.env.backup
-.env.production
-.phpactor.json
-auth.json
+# PHP / Laravel
+vendor/
+services/php/public/build/
+services/php/public/hot
+services/php/public/storage
+services/php/storage/*.key
+services/php/storage/pail/
+services/php/.phpunit.result.cache
+services/php/.phpunit.cache/
+services/php/database/database.sqlite
+
+# Node / ReactJS
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+services/frontend/dist/
+
+# Python / FastAPI
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Logs
+*.log
