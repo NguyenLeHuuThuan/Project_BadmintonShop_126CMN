@@ -1,1 +1,30 @@
 @import "tailwindcss";
+
+@theme {
+  --color-seller-primary: #087443;
+  --color-seller-primary-hover: #065F46;
+  --color-seller-primary-container: #DCFCE7;
+  --color-seller-on-primary-container: #065F46;
+  --color-seller-secondary: #172B4D;
+  --color-seller-secondary-container: #E2E8F0;
+  --color-seller-bg: #F5F7FA;
+  --color-seller-surface: #FFFFFF;
+  --color-seller-surface-low: #F5F7FA;
+  --color-seller-surface-container: #EDF1F7;
+  --color-seller-surface-high: #E2E8F0;
+  --color-seller-on-surface: #172B4D;
+  --color-seller-on-surface-variant: #475569;
+  --color-seller-outline: #94A3B8;
+  --color-seller-outline-variant: #CBD5E1;
+  --color-seller-warning: #D97706;
+  --color-seller-warning-container: #FEF3C7;
+  --color-seller-on-warning-container: #92400E;
+  --color-seller-error: #DC2626;
+  --color-seller-error-container: #FEE2E2;
+  --color-seller-on-error-container: #991B1B;
+
+  --font-seller-headline: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-seller-body: "Alata", ui-sans-serif, system-ui, sans-serif;
+  --font-seller-mono: "Source Code Pro", ui-monospace, SFMono-Regular, monospace;
+}
+
