@@ -1,16 +1,20 @@
 import React from "react";
 import { Heart, Star, ShoppingCart } from "lucide-react";
 import { formatPrice } from "../../../utils/formatCurrency";
+import { Link } from "react-router";
 
 export default function ProductCard({ product }) {
     return (
         <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden flex flex-col hover:shadow-md transition">
             <div className="relative bg-gray-100 aspect-square overflow-hidden">
-                <img
-                    src={product.image}
-                    alt={product.name}
-                    className="w-full h-full object-cover"
-                />
+                <Link to={`/products/${product.id}`}>
+                    <img
+                        src={product.image}
+                        alt={product.name}
+                        className="w-full h-48 object-cover hover:scale-105 transition duration-300"
+                    />
+                </Link>
+
 
                 {product.discount_percent > 0 && (
                     <span className="absolute top-3 left-3 bg-red-600 text-white text-xs font-bold px-2.5 py-1 rounded-full">
