@@ -1,5 +1,6 @@
 import React from "react";
 import { Search, Heart, ShoppingCart, User } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const NAV_LINKS = [
     { label: "Trang chủ", href: "/", active: false },
@@ -56,13 +57,13 @@ export default function Header() {
                         </span>
                     </button>
 
-                    <button
+                    <Link
                         type="button"
                         className="flex items-center gap-2 border border-gray-200 rounded-full px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
                     >
                         <User className="w-4 h-4" />
                         <span>Tài khoản</span>
-                    </button>
+                    </Link>
                 </div>
             </div>
 
@@ -73,8 +74,8 @@ export default function Header() {
                             <a
                                 href={item.href}
                                 className={`block py-3 border-b-2 transition ${item.active
-                                        ? "border-red-600 text-red-600"
-                                        : "border-transparent text-gray-700 hover:text-red-600"
+                                    ? "border-red-600 text-red-600"
+                                    : "border-transparent text-gray-700 hover:text-red-600"
                                     }`}
                             >
                                 {item.label}

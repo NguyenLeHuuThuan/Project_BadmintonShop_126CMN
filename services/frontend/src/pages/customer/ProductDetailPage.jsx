@@ -15,9 +15,7 @@ import { MOCK_PRODUCT_DETAIL } from "../../api/Customer/ProductApi";
 
 import { formatPrice as formatVND } from "../../utils/formatCurrency";
 
-// hàm định dạng tiền
-// const formatVND = (price) => 
-//     new Intl.NumberFormat("vi-VN").format(price) + " VNĐ";
+
 
 export default function ProductDetailPage() {
     const { id } = useParams(); // lấy id từ URL / products/:id

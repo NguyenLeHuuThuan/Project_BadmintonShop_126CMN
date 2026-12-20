@@ -9,6 +9,7 @@ export default function AppRoutes() {
                 <Route path="/" element={<Navigate to="/products" replace />} />
                 <Route path="/products" element={<ProductsPage />} />
                 <Route path="/products/:id" element={<ProductDetailPage />} />
+                <Route path="/profile" element={<ProfilePage />} />
                 <Route path="*" element={<Navigate to="/products" replace />} />
             </Routes>
         </BrowserRouter>
