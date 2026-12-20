@@ -3,10 +3,8 @@ import { Link } from "react-router-dom";
 import {
     ArrowLeft,
     ChevronRight,
-    Info,
     Minus,
     Plus,
-    RotateCcw,
     ShoppingBag,
     ShoppingCart,
     Trash2,
@@ -16,8 +14,10 @@ import { formatPrice } from "../../utils/formatCurrency";
 import { CART_MOCK_ITEMS } from "../../api/Customer/CartMockData";
 
 export default function CartPage() {
-    // Dữ liệu demo tách biệt khỏi database thật; hỗ trợ chuyển đổi trạng thái trống để kiểm tra UI
     const [cartItems, setCartItems] = useState(CART_MOCK_ITEMS);
+    const [selectedIds, setSelectedIds] = useState(() =>
+        CART_MOCK_ITEMS.map((item) => item.id)
+    );
 
     const getUnitPrice = (item) => {
         if (item.variant && item.variant.price > 0) {
@@ -33,6 +33,25 @@ export default function CartPage() {
         return item.product.stock_quantity ?? 1;
     };
 
+    const allSelected =
+        cartItems.length > 0 && selectedIds.length === cartItems.length;
+
+    const handleToggleAll = () => {
+        if (allSelected) {
+            setSelectedIds([]);
+        } else {
+            setSelectedIds(cartItems.map((item) => item.id));
+        }
+    };
+
+    const handleToggleItem = (itemId) => {
+        setSelectedIds((prev) =>
+            prev.includes(itemId)
+                ? prev.filter((id) => id !== itemId)
+                : [...prev, itemId]
+        );
+    };
+
     const handleUpdateQuantity = (itemId, delta) => {
         setCartItems((prev) =>
             prev.map((item) => {
@@ -46,19 +65,13 @@ export default function CartPage() {
 
     const handleRemoveItem = (itemId) => {
         setCartItems((prev) => prev.filter((item) => item.id !== itemId));
+        setSelectedIds((prev) => prev.filter((id) => id !== itemId));
     };
 
-    const handleClearCart = () => {
-        setCartItems([]);
-    };
-
-    const handleRestoreDemo = () => {
-        setCartItems(CART_MOCK_ITEMS);
-    };
-
-    // Tổng kết đơn hàng chỉ tính từ dữ liệu có cơ sở trong database (cart_items + product_variants/products)
-    const totalQuantity = cartItems.reduce((sum, item) => sum + item.quantity, 0);
-    const subtotal = cartItems.reduce(
+    const selectedItems = cartItems.filter((item) => selectedIds.includes(item.id));
+    const totalQuantityInCart = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+    const selectedQuantity = selectedItems.reduce((sum, item) => sum + item.quantity, 0);
+    const subtotal = selectedItems.reduce(
         (sum, item) => sum + getUnitPrice(item) * item.quantity,
         0
     );
@@ -75,41 +88,16 @@ export default function CartPage() {
                 <span className="text-[#1B2B4B] font-medium">Giỏ hàng</span>
             </div>
 
-            {/* Tiêu đề trang + thanh chuyển trạng thái demo */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-                <div>
-                    <h1 className="text-2xl sm:text-3xl font-bold text-[#1B2B4B]">
-                        Giỏ hàng của bạn
-                    </h1>
-                    <p className="text-sm text-gray-500 mt-1">
-                        {cartItems.length > 0
-                            ? `Hiện có ${totalQuantity} sản phẩm (${cartItems.length} mặt hàng) trong giỏ`
-                            : "Chưa có sản phẩm nào trong giỏ hàng"}
-                    </p>
-                </div>
-
-                {/* Nút chuyển nhanh giữa trạng thái có sản phẩm / giỏ hàng trống cho chế độ DEMO */}
-                <div className="flex items-center gap-2">
-                    {cartItems.length > 0 ? (
-                        <button
-                            type="button"
-                            onClick={handleClearCart}
-                            className="inline-flex items-center gap-1.5 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-medium px-3.5 py-2 rounded-xl transition"
-                        >
-                            <Trash2 className="w-3.5 h-3.5 text-red-600" />
-                            <span>Xem giỏ hàng trống</span>
-                        </button>
-                    ) : (
-                        <button
-                            type="button"
-                            onClick={handleRestoreDemo}
-                            className="inline-flex items-center gap-1.5 border border-gray-200 bg-white hover:bg-gray-50 text-[#1B2B4B] text-xs font-medium px-3.5 py-2 rounded-xl transition"
-                        >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                            <span>Khôi phục dữ liệu mẫu</span>
-                        </button>
-                    )}
-                </div>
+            {/* Tiêu đề trang */}
+            <div className="mb-8">
+                <h1 className="text-2xl sm:text-3xl font-bold text-[#1B2B4B]">
+                    Giỏ hàng của bạn
+                </h1>
+                <p className="text-sm text-gray-500 mt-1">
+                    {cartItems.length > 0
+                        ? `Hiện có ${totalQuantityInCart} sản phẩm (${cartItems.length} mặt hàng) trong giỏ`
+                        : "Chưa có sản phẩm nào trong giỏ hàng"}
+                </p>
             </div>
 
             {/* Trạng thái giỏ hàng trống */}
@@ -136,31 +124,66 @@ export default function CartPage() {
                     </div>
                 </section>
             ) : (
-                /* Bố cục 2 cột trên desktop, tự xuống dòng gọn gàng trên tablet/mobile */
+                /* Cả danh sách sản phẩm và tổng kết đơn hàng cuộn đồng bộ theo trang */
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                     {/* Danh sách sản phẩm trong giỏ */}
                     <section className="lg:col-span-8 space-y-4">
-                        {/* Header bảng cho màn hình lớn */}
-                        <div className="hidden md:grid md:grid-cols-12 gap-4 bg-white border border-gray-200 rounded-2xl px-6 py-3.5 text-xs font-semibold uppercase tracking-wide text-gray-500">
-                            <div className="col-span-6">Sản phẩm</div>
-                            <div className="col-span-2 text-right">Đơn giá</div>
-                            <div className="col-span-2 text-center">Số lượng</div>
-                            <div className="col-span-2 text-right">Thành tiền</div>
+                        {/* Thanh chọn tất cả & tiêu đề cột */}
+                        <div className="bg-white border border-gray-200 rounded-2xl px-4 sm:px-6 py-3.5 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                            <div className="md:col-span-6 flex items-center gap-3">
+                                <input
+                                    id="select-all-cart"
+                                    type="checkbox"
+                                    checked={allSelected}
+                                    onChange={handleToggleAll}
+                                    className="w-4 h-4 rounded accent-red-600 cursor-pointer shrink-0"
+                                />
+                                <label
+                                    htmlFor="select-all-cart"
+                                    className="text-xs font-semibold uppercase tracking-wide text-gray-600 cursor-pointer select-none"
+                                >
+                                    Chọn tất cả ({cartItems.length} sản phẩm)
+                                </label>
+                            </div>
+                            <div className="hidden md:block md:col-span-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                Đơn giá
+                            </div>
+                            <div className="hidden md:block md:col-span-2 text-center text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                Số lượng
+                            </div>
+                            <div className="hidden md:block md:col-span-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                Thành tiền
+                            </div>
                         </div>
 
                         {cartItems.map((item) => {
                             const unitPrice = getUnitPrice(item);
                             const lineTotal = unitPrice * item.quantity;
                             const maxStock = getMaxStock(item);
+                            const isSelected = selectedIds.includes(item.id);
 
                             return (
                                 <article
                                     key={item.id}
-                                    className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 hover:shadow-sm transition"
+                                    className={`bg-white border rounded-2xl p-4 sm:p-5 transition ${
+                                        isSelected
+                                            ? "border-[#1B2B4B]/40 shadow-xs"
+                                            : "border-gray-200"
+                                    }`}
                                 >
                                     <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                                        {/* Thông tin sản phẩm */}
-                                        <div className="md:col-span-6 flex items-start gap-4">
+                                        {/* Checkbox + Thông tin sản phẩm */}
+                                        <div className="md:col-span-6 flex items-start gap-3 sm:gap-4">
+                                            <div className="pt-1">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isSelected}
+                                                    onChange={() => handleToggleItem(item.id)}
+                                                    aria-label={`Chọn ${item.product.name}`}
+                                                    className="w-4 h-4 rounded accent-red-600 cursor-pointer shrink-0"
+                                                />
+                                            </div>
+
                                             <Link
                                                 to={`/products/${item.product_id}`}
                                                 className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-gray-100 border border-gray-200 overflow-hidden shrink-0"
@@ -293,17 +316,17 @@ export default function CartPage() {
                         </div>
                     </section>
 
-                    {/* Khu vực tổng kết đơn hàng */}
-                    <aside className="lg:col-span-4 bg-white border border-gray-200 rounded-2xl p-6 lg:sticky lg:top-28">
+                    {/* Khu vực tổng kết đơn hàng (cuộn đồng bộ cùng giao diện) */}
+                    <aside className="lg:col-span-4 bg-white border border-gray-200 rounded-2xl p-6">
                         <h2 className="text-lg font-bold text-[#1B2B4B] pb-4 border-b border-gray-100">
                             Tổng kết đơn hàng
                         </h2>
 
                         <dl className="space-y-3.5 py-5 border-b border-gray-100 text-sm">
                             <div className="flex items-center justify-between text-gray-600">
-                                <dt>Tổng số sản phẩm</dt>
+                                <dt>Sản phẩm đã chọn</dt>
                                 <dd className="font-semibold text-[#1B2B4B]">
-                                    {totalQuantity} sản phẩm
+                                    {selectedQuantity} sản phẩm
                                 </dd>
                             </div>
 
@@ -322,32 +345,13 @@ export default function CartPage() {
                             </span>
                         </div>
 
-                        <div className="space-y-3">
-                            {/* Không điều hướng vì dự án chưa có trang thanh toán */}
-                            <button
-                                type="button"
-                                disabled
-                                className="w-full bg-[#1B2B4B] text-white text-sm font-semibold py-3 rounded-xl opacity-60 cursor-not-allowed"
-                            >
-                                Tiến hành thanh toán
-                            </button>
-
-                            <Link
-                                to="/products"
-                                className="w-full inline-flex items-center justify-center gap-2 border border-gray-200 bg-white hover:bg-gray-50 text-[#1B2B4B] text-sm font-medium py-3 rounded-xl transition"
-                            >
-                                Tiếp tục mua sắm
-                            </Link>
-                        </div>
-
-                        <div className="mt-5 p-3.5 rounded-xl bg-[#F8FAFC] border border-gray-200 flex items-start gap-2.5 text-xs text-gray-600">
-                            <Info className="w-4 h-4 text-[#1B2B4B] shrink-0 mt-0.5" />
-                            <p className="leading-relaxed">
-                                Giao diện giỏ hàng đang sử dụng dữ liệu mẫu (DEMO). Chức năng
-                                thanh toán sẽ được kích hoạt khi tích hợp trang thanh toán và API
-                                đơn hàng.
-                            </p>
-                        </div>
+                        <button
+                            type="button"
+                            disabled={selectedItems.length === 0}
+                            className="w-full bg-[#1B2B4B] hover:bg-[#142038] text-white text-sm font-semibold py-3 rounded-xl transition disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            Tiến hành thanh toán ({selectedQuantity})
+                        </button>
                     </aside>
                 </div>
             )}
