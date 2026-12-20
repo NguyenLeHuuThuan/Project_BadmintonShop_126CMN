@@ -129,8 +129,8 @@ export default function CartPage() {
                     {/* Danh sách sản phẩm trong giỏ */}
                     <section className="lg:col-span-8 space-y-4">
                         {/* Thanh chọn tất cả & tiêu đề cột */}
-                        <div className="bg-white border border-gray-200 rounded-2xl px-4 sm:px-6 py-3.5 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                            <div className="md:col-span-6 flex items-center gap-3">
+                        <div className="bg-white border border-gray-200 rounded-2xl px-4 sm:px-6 py-3.5 grid grid-cols-1 md:grid-cols-12 gap-3 lg:gap-4 items-center">
+                            <div className="md:col-span-5 flex items-center gap-3">
                                 <input
                                     id="select-all-cart"
                                     type="checkbox"
@@ -145,13 +145,13 @@ export default function CartPage() {
                                     Chọn tất cả ({cartItems.length} sản phẩm)
                                 </label>
                             </div>
-                            <div className="hidden md:block md:col-span-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-500">
+                            <div className="hidden md:block md:col-span-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-500 whitespace-nowrap">
                                 Đơn giá
                             </div>
-                            <div className="hidden md:block md:col-span-2 text-center text-xs font-semibold uppercase tracking-wide text-gray-500">
+                            <div className="hidden md:block md:col-span-2 text-center text-xs font-semibold uppercase tracking-wide text-gray-500 whitespace-nowrap">
                                 Số lượng
                             </div>
-                            <div className="hidden md:block md:col-span-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-500">
+                            <div className="hidden md:block md:col-span-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-500 whitespace-nowrap">
                                 Thành tiền
                             </div>
                         </div>
@@ -171,22 +171,20 @@ export default function CartPage() {
                                             : "border-gray-200"
                                     }`}
                                 >
-                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                                        {/* Checkbox + Thông tin sản phẩm */}
-                                        <div className="md:col-span-6 flex items-start gap-3 sm:gap-4">
-                                            <div className="pt-1">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={isSelected}
-                                                    onChange={() => handleToggleItem(item.id)}
-                                                    aria-label={`Chọn ${item.product.name}`}
-                                                    className="w-4 h-4 rounded accent-red-600 cursor-pointer shrink-0"
-                                                />
-                                            </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-3 lg:gap-4 items-center">
+                                        {/* Checkbox căn giữa + Thông tin sản phẩm */}
+                                        <div className="md:col-span-5 flex items-center gap-3 sm:gap-4 min-w-0">
+                                            <input
+                                                type="checkbox"
+                                                checked={isSelected}
+                                                onChange={() => handleToggleItem(item.id)}
+                                                aria-label={`Chọn ${item.product.name}`}
+                                                className="w-4 h-4 rounded accent-red-600 cursor-pointer shrink-0"
+                                            />
 
                                             <Link
                                                 to={`/products/${item.product_id}`}
-                                                className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-gray-100 border border-gray-200 overflow-hidden shrink-0"
+                                                className="w-20 h-20 sm:w-22 sm:h-22 rounded-xl bg-gray-100 border border-gray-200 overflow-hidden shrink-0"
                                             >
                                                 <img
                                                     src={item.product.thumbnail}
@@ -196,11 +194,11 @@ export default function CartPage() {
                                             </Link>
 
                                             <div className="min-w-0 flex-1">
-                                                <div className="flex items-center justify-between gap-2 mb-1">
+                                                <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                                                     <span className="text-xs font-semibold text-gray-500 uppercase">
                                                         {item.product.brand_name}
                                                     </span>
-                                                    <span className="text-xs font-medium text-emerald-600">
+                                                    <span className="text-xs font-medium text-emerald-600 whitespace-nowrap">
                                                         Còn {maxStock} sản phẩm
                                                     </span>
                                                 </div>
@@ -245,12 +243,12 @@ export default function CartPage() {
                                                 Đơn giá
                                             </span>
                                             <div>
-                                                <p className="text-sm font-semibold text-[#1B2B4B]">
+                                                <p className="text-xs xl:text-sm font-semibold text-[#1B2B4B] whitespace-nowrap tabular-nums">
                                                     {formatPrice(unitPrice)}
                                                 </p>
                                                 {item.product.sale_price &&
                                                     item.product.base_price > unitPrice && (
-                                                        <p className="text-xs text-gray-400 line-through">
+                                                        <p className="text-[11px] text-gray-400 line-through whitespace-nowrap tabular-nums">
                                                             {formatPrice(item.product.base_price)}
                                                         </p>
                                                     )}
@@ -274,7 +272,7 @@ export default function CartPage() {
                                                 >
                                                     <Minus className="w-3.5 h-3.5" />
                                                 </button>
-                                                <span className="w-10 text-center text-sm font-semibold text-[#1B2B4B]">
+                                                <span className="w-9 text-center text-sm font-semibold text-[#1B2B4B] tabular-nums">
                                                     {item.quantity}
                                                 </span>
                                                 <button
@@ -291,12 +289,12 @@ export default function CartPage() {
                                             </div>
                                         </div>
 
-                                        {/* Thành tiền */}
-                                        <div className="md:col-span-2 flex md:block items-center justify-between border-t md:border-t-0 border-gray-100 pt-3 md:pt-0 md:text-right">
+                                        {/* Thành tiền (không xuống dòng VNĐ, vừa gọn trong khung) */}
+                                        <div className="md:col-span-3 flex md:block items-center justify-between border-t md:border-t-0 border-gray-100 pt-3 md:pt-0 md:text-right">
                                             <span className="text-xs text-gray-500 md:hidden">
                                                 Thành tiền
                                             </span>
-                                            <p className="text-base font-bold text-red-600">
+                                            <p className="text-sm xl:text-base font-bold text-red-600 whitespace-nowrap tabular-nums">
                                                 {formatPrice(lineTotal)}
                                             </p>
                                         </div>
