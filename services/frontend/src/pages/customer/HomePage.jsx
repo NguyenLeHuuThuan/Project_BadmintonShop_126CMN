@@ -120,7 +120,7 @@ export default function HomePage() {
                                         <p className="text-lg font-bold text-white">
                                             {activeProducts.length}
                                         </p>
-                                        <p className="text-xs text-gray-300">Sản phẩm mẫu</p>
+                                        <p className="text-xs text-gray-300">Sản phẩm</p>
                                     </div>
                                 </div>
                             </div>
