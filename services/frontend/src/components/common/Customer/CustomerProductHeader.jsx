@@ -64,16 +64,19 @@ export default function Header() {
                         </span>
                     </button>
 
-                    <button
-                        type="button"
+                    <Link
+                        to="/cart"
                         aria-label="Giỏ hàng"
-                        className="relative p-2 text-gray-700 hover:text-[#1B2B4B] transition"
+                        className={`relative p-2 transition ${location.pathname === "/cart"
+                            ? "text-red-600"
+                            : "text-gray-700 hover:text-[#1B2B4B]"
+                            }`}
                     >
                         <ShoppingCart className="w-6 h-6" />
                         <span className="absolute top-0 right-0 bg-red-600 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
-                            2
+                            4
                         </span>
-                    </button>
+                    </Link>
 
                     <Link
                         to="/profile"
