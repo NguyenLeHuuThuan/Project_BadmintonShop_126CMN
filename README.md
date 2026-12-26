@@ -314,13 +314,21 @@ MAIL_FROM_NAME="BadmintonShop"
 
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
-GOOGLE_REDIRECT_URI=http://localhost:8000/api/auth/social/google/callback
+GOOGLE_REDIRECT_URI=http://localhost:8000/auth/google/callback
 
 FACEBOOK_CLIENT_ID=
 FACEBOOK_CLIENT_SECRET=
-FACEBOOK_REDIRECT_URI=http://localhost:8000/api/auth/social/facebook/callback
+FACEBOOK_REDIRECT_URI=http://localhost:8000/auth/facebook/callback
 ```
 
-Lấy tài khoản SMTP trong **Mailtrap → Email Testing → Sandbox → SMTP Settings**. Dùng đúng hai URL callback khi cấu hình Google và Facebook. Facebook cần quyền `email`. Nếu email OAuth cần xác nhận quyền sở hữu, ứng dụng sẽ gửi một OTP trước khi tạo hoặc liên kết tài khoản. Khi triển khai HTTPS, bật `SESSION_SECURE_COOKIE=true`. Nếu SPA và API dùng hai subdomain, đặt `SESSION_DOMAIN` theo miền cha dùng chung và cập nhật `FRONTEND_URL`, `SANCTUM_STATEFUL_DOMAINS` và CORS tương ứng.
+Lấy tài khoản SMTP trong **Mailtrap → Email Testing → Sandbox → SMTP Settings**. Nếu nhà cung cấp OAuth chưa xác nhận được quyền sở hữu email hiện tại, ứng dụng sẽ gửi một OTP trước khi tạo hoặc liên kết tài khoản. Khi triển khai HTTPS, bật `SESSION_SECURE_COOKIE=true`. Nếu SPA và API dùng hai subdomain, đặt `SESSION_DOMAIN` theo miền cha dùng chung và cập nhật `FRONTEND_URL`, `SANCTUM_STATEFUL_DOMAINS` và CORS tương ứng.
 
 Cấu hình frontend dùng `VITE_API_URL=http://localhost:8000/api`. Sau khi đổi biến môi trường Laravel, chạy `docker compose exec php php artisan config:clear` từ thư mục gốc. Auth sử dụng các bảng hiện có, nên cơ sở dữ liệu đã migrate đầy đủ có thể dùng ngay.
+
+### Cấu hình đăng nhập Google và Facebook
+
+**Google.** Mở dự án trong **Google Cloud Console → Google Auth Platform**. Điền thông tin ứng dụng ở **Branding**, chọn nhóm người dùng trong **Audience** và thêm tài khoản kiểm thử nếu cấu hình yêu cầu. Trong **Clients → Create client**, chọn **Web application**. Thêm `http://localhost:8000/auth/google/callback` vào **Authorized redirect URIs**. Lưu **Client ID** và **Client secret** vào hai biến `GOOGLE_CLIENT_*` trong `services/php/.env`. [Hướng dẫn Google](https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred)
+
+**Facebook.** Trong **Meta for Developers → My Apps → Create App**, chọn trường hợp sử dụng **Authenticate and request data from users with Facebook Login**. Vào **Use cases → Customize → Settings** của Facebook Login, bật **Client OAuth Login** và **Web OAuth Login**. URI local là `http://localhost:8000/auth/facebook/callback`. Dùng **Development mode** và một tài khoản có vai trò trong app. Dashboard có thể báo đã cho phép `http://localhost` trong chế độ này. Nếu hiển thị ô **Valid OAuth Redirect URIs** cho localhost, điền nguyên URI trên. Vào **App settings → Basic** lấy **App ID** và **App Secret** cho hai biến `FACEBOOK_CLIENT_*`. Kiểm tra quyền `email` ở phần **Permissions and features**. [Luồng Facebook Login](https://developers.facebook.com/documentation/facebook-login/guides/advanced/manual-flow), [Chế độ kiểm thử Meta](https://developers.facebook.com/docs/apps/managing-development-cycle)
+
+Lưu `services/php/.env`, chạy `docker compose exec -T php php artisan config:clear`, rồi thử tại `http://localhost:5173/login`. Khi kiểm thử với Mailtrap Sandbox, mở hộp thư sandbox để lấy OTP nếu ứng dụng yêu cầu xác nhận email.

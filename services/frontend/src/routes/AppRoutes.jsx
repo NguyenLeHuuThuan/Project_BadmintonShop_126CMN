@@ -9,6 +9,7 @@ import SellerProductsPage from "../pages/seller/SellerProductsPage";
 import SellerOrdersPage from "../pages/seller/SellerOrdersPage";
 import SellerLayout from "../layouts/Seller/SellerLayout";
 import AuthPage from "../pages/auth/AuthPage";
+import OAuthSuccessToast from "../pages/auth/OAuthSuccessToast";
 import RequireAccount from "./RequireAccount";
 
 const AUTH_PAGES = ["login", "register", "forgot-password", "verify-email", "reset-code", "verify-social", "reset-password"];
@@ -55,6 +56,7 @@ function SellerModulePlaceholder({ title, owner }) {
 export default function AppRoutes() {
     return (
         <BrowserRouter>
+            <OAuthSuccessToast />
             <Routes>
                 {AUTH_PAGES.map((mode) => (
                     <Route key={mode} path={`/${mode}`} element={<AuthPage key={mode} mode={mode} />} />

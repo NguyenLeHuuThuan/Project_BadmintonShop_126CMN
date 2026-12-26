@@ -37,7 +37,7 @@ export async function submitAuth(path, fields) {
 }
 
 export function socialAuthUrl(provider, intended) {
-    const url = new URL(apiUrl + "/auth/social/" + provider + "/redirect", window.location.origin);
+    const url = new URL(apiUrl.replace(/\/api$/, "") + "/auth/" + provider + "/redirect", window.location.origin);
     if (intended) url.searchParams.set("intended", intended);
     return url.href;
 }

@@ -149,15 +149,18 @@ class AuthenticationTest extends TestCase
     public function test_socialite_tracks_state_and_handles_cancellation(): void
     {
         $this->configureOAuth();
-        $redirect = $this->get('/api/auth/social/google/redirect')->assertRedirect();
+        $redirect = $this->get('/auth/google/redirect')->assertRedirect();
         parse_str(parse_url($redirect->headers->get('Location'), PHP_URL_QUERY), $query);
         $this->assertNotEmpty($query['state']);
+        $this->assertSame('code', $query['response_type']);
+        $this->assertSame('http://localhost:8000/auth/google/callback', $query['redirect_uri']);
         $redirect->assertSessionHas('state', $query['state']);
-        $this->get('/api/auth/social/google/callback?error=access_denied&state='.$query['state'])
-            ->assertRedirect('http://localhost:5173/login?oauth=cancelled');
+        $this->get('/auth/google/callback?error=access_denied&state='.$query['state'])
+            ->assertRedirect('http://localhost:5173/login?error=cancelled&provider=google');
         $this->get('/api/auth/social/google/redirect')->assertRedirect();
-        $this->get('/api/auth/social/google/callback?code=unused&state=invalid')
-            ->assertRedirect('http://localhost:5173/login?oauth=state');
+        $this->get('/auth/google/callback?code=unused&state=invalid')
+            ->assertRedirect('http://localhost:5173/login?error=state&provider=google');
+        $this->get('/auth/unknown/redirect')->assertNotFound();
     }
 
     public function test_google_links_an_authoritative_email_and_removes_an_unverified_password(): void
@@ -170,8 +173,8 @@ class AuthenticationTest extends TestCase
         ]);
         $this->mockIdentity('google', $identity);
 
-        $this->withSession(['auth.oauth_provider' => 'google'])->get('/api/auth/social/google/callback')
-            ->assertRedirect('http://localhost:5173/');
+        $this->withSession(['auth.oauth_provider' => 'google'])->get('/auth/google/callback')
+            ->assertRedirect('http://localhost:5173/?oauth_status=success');
         $this->assertAuthenticatedAs($user);
         $this->assertNull($user->fresh()->password);
         $this->assertNotNull($user->fresh()->email_verified_at);
@@ -184,20 +187,61 @@ class AuthenticationTest extends TestCase
         $this->configureOAuth();
         $identity = (new ProviderUser)->setRaw([])->map(['id' => 'facebook-buyer-id', 'name' => 'Buyer', 'email' => null]);
         $this->mockIdentity('facebook', $identity);
-        $this->withSession(['auth.oauth_provider' => 'facebook'])->get('/api/auth/social/facebook/callback')
-            ->assertRedirect('http://localhost:5173/login?oauth=email');
+        $this->withSession(['auth.oauth_provider' => 'facebook'])->get('/auth/facebook/callback')
+            ->assertRedirect('http://localhost:5173/login?error=email&provider=facebook');
 
         $identity->email = 'buyer@example.com';
-        $this->withSession(['auth.oauth_provider' => 'facebook'])->get('/api/auth/social/facebook/callback')
+        $this->withSession(['auth.oauth_provider' => 'facebook'])->get('/auth/facebook/callback')
             ->assertRedirect('http://localhost:5173/verify-social');
         $this->assertGuest();
         $this->assertDatabaseMissing('social_accounts', ['provider_id' => 'facebook-buyer-id']);
         $this->postJson('/api/auth/social/verify', ['code' => $this->lastCode('social')])
-            ->assertOk()->assertJsonPath('data.redirect', '/');
+            ->assertOk()->assertJsonPath('data.redirect', '/?oauth_status=success');
         $user = User::where('email', 'buyer@example.com')->firstOrFail();
         $this->assertAuthenticatedAs($user);
         $this->assertNull($user->password);
         $this->assertDatabaseHas('social_accounts', ['user_id' => $user->id, 'provider_id' => 'facebook-buyer-id']);
+    }
+
+    public function test_linked_identity_refreshes_provider_details_and_respects_user_status(): void
+    {
+        $this->configureOAuth();
+        $user = User::factory()->create(['email' => 'buyer@example.com']);
+        $user->socialAccounts()->create([
+            'provider' => 'facebook', 'provider_id' => 'buyer', 'provider_email' => $user->email,
+        ]);
+        $identity = (new ProviderUser)->setRaw([])->map([
+            'id' => 'buyer', 'email' => 'NEW@example.com ', 'avatar' => 'https://example.com/avatar.png', 'name' => 'Buyer',
+        ]);
+        $this->mockIdentity('facebook', $identity);
+
+        foreach (['banned', 'inactive'] as $status) {
+            $user->update(['status' => $status]);
+            $this->withSession(['auth.oauth_provider' => 'facebook'])->get('/auth/facebook/callback')
+                ->assertRedirect('http://localhost:5173/login?error='.$status.'&provider=facebook');
+            $this->assertGuest();
+        }
+
+        $user->delete();
+        $this->withSession(['auth.oauth_provider' => 'facebook'])->get('/auth/facebook/callback')
+            ->assertRedirect('http://localhost:5173/login?error=account&provider=facebook');
+        $this->assertGuest();
+
+        $user->restore();
+        $user->update(['status' => 'active']);
+        $this->withSession([
+            'auth.oauth_provider' => 'facebook',
+            'url.intended' => '/profile?view=details#contact',
+        ])->get('/auth/facebook/callback')
+            ->assertRedirect('http://localhost:5173/profile?view=details&oauth_status=success#contact');
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame('buyer@example.com', $user->fresh()->email);
+        $this->assertDatabaseHas('social_accounts', [
+            'user_id' => $user->id,
+            'provider_id' => 'buyer',
+            'provider_email' => 'new@example.com',
+            'provider_avatar' => 'https://example.com/avatar.png',
+        ]);
     }
 
     private function lastCode(string $purpose): string
@@ -213,14 +257,17 @@ class AuthenticationTest extends TestCase
     {
         config([
             'app.frontend_url' => 'http://localhost:5173',
-            'services.google' => ['client_id' => 'test', 'client_secret' => 'test', 'redirect' => 'http://localhost/callback'],
-            'services.facebook' => ['client_id' => 'test', 'client_secret' => 'test', 'redirect' => 'http://localhost/callback'],
+            'services.google' => ['client_id' => 'test', 'client_secret' => 'test', 'redirect' => 'http://localhost:8000/auth/google/callback'],
+            'services.facebook' => ['client_id' => 'test', 'client_secret' => 'test', 'redirect' => 'http://localhost:8000/auth/facebook/callback'],
         ]);
     }
 
     private function mockIdentity(string $provider, ProviderUser $identity): void
     {
         $driver = Mockery::mock();
+        if ($provider === 'facebook') {
+            $driver->shouldReceive('fields')->with(['id', 'name', 'email', 'picture.width(1920)'])->andReturnSelf();
+        }
         $driver->shouldReceive('user')->andReturn($identity);
         Socialite::shouldReceive('driver')->with($provider)->andReturn($driver);
     }

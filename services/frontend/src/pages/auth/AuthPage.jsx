@@ -10,12 +10,13 @@ const OTP = {
 };
 
 const OAUTH_MESSAGES = {
-    cancelled: "Bạn đã hủy đăng nhập bằng mạng xã hội.",
     state: "Phiên đăng nhập đã hết hạn. Vui lòng bắt đầu lại.",
     unavailable: "Phương thức đăng nhập này chưa được cấu hình.",
-    email: "Nhà cung cấp chưa chia sẻ email hợp lệ. Hãy cấp quyền email hoặc dùng cách đăng nhập khác.",
+    email: "Tài khoản mạng xã hội không cung cấp email. Vui lòng cấp quyền email hoặc đăng ký bằng email.",
     account: "Tài khoản liên kết hiện không thể đăng nhập.",
-    failed: "Không thể kết nối với nhà cung cấp. Vui lòng thử lại.",
+    banned: "Tài khoản của bạn đã bị khóa.",
+    inactive: "Tài khoản của bạn đang ngừng hoạt động.",
+    server: "Không thể hoàn tất đăng nhập. Vui lòng thử lại.",
 };
 
 const COPY = {
@@ -73,7 +74,30 @@ function timeLabel(seconds) {
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function SocialButtons({ intended }) {
+function SocialButtons({ intended, disabled }) {
+    const pending = useRef(false);
+    const [provider, setProvider] = useState(null);
+
+    useEffect(() => {
+        const restore = (event) => {
+            if (event.persisted) {
+                pending.current = false;
+                setProvider(null);
+            }
+        };
+        window.addEventListener("pageshow", restore);
+        return () => window.removeEventListener("pageshow", restore);
+    }, []);
+
+    const start = (nextProvider) => {
+        if (pending.current || disabled) return;
+        pending.current = true;
+        setProvider(nextProvider);
+        window.location.assign(socialAuthUrl(nextProvider, intended));
+    };
+
+    const buttonClass = "flex justify-center items-center gap-2 min-h-11 rounded-lg border border-auth-border hover:bg-auth-background font-auth-headline text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60";
+
     return (
         <>
             <div className="flex items-center gap-3 font-auth-headline text-xs text-auth-muted">
@@ -82,12 +106,16 @@ function SocialButtons({ intended }) {
                 <span aria-hidden="true" className="h-px flex-1 bg-auth-border" />
             </div>
             <div className="grid grid-cols-2 gap-3">
-                <a href={socialAuthUrl("google", intended)} className="flex justify-center items-center gap-2 min-h-11 rounded-lg border border-auth-border hover:bg-auth-background font-auth-headline text-sm font-semibold">
-                    <span aria-hidden="true" className="text-lg font-bold text-[#4285F4]">G</span> Google
-                </a>
-                <a href={socialAuthUrl("facebook", intended)} className="flex justify-center items-center gap-2 min-h-11 rounded-lg border border-auth-border hover:bg-auth-background font-auth-headline text-sm font-semibold">
-                    <span aria-hidden="true" className="size-4 text-center rounded-full bg-[#1877F2] leading-4 text-white font-bold">f</span> Facebook
-                </a>
+                <button type="button" onClick={() => start("google")} disabled={disabled || Boolean(provider)}
+                    aria-busy={provider === "google"} className={buttonClass}>
+                    <span aria-hidden="true" className="text-lg font-bold text-[#4285F4]">G</span>
+                    {provider === "google" ? "Đang chuyển…" : "Google"}
+                </button>
+                <button type="button" onClick={() => start("facebook")} disabled={disabled || Boolean(provider)}
+                    aria-busy={provider === "facebook"} className={buttonClass}>
+                    <span aria-hidden="true" className="size-4 text-center rounded-full bg-[#1877F2] leading-4 text-white font-bold">f</span>
+                    {provider === "facebook" ? "Đang chuyển…" : "Facebook"}
+                </button>
             </div>
         </>
     );
@@ -98,7 +126,6 @@ export default function AuthPage({ mode }) {
     const navigate = useNavigate();
     const params = new URLSearchParams(location.search);
     const intended = params.get("intended") || location.state?.intended;
-    const oauth = mode === "login" && Object.hasOwn(OAUTH_MESSAGES, params.get("oauth")) ? OAUTH_MESSAGES[params.get("oauth")] : null;
     const mailFailed = mode === "verify-social" && params.get("mail") === "retry";
     const notice = location.state?.notice;
     const otp = OTP[mode];
@@ -114,9 +141,28 @@ export default function AuthPage({ mode }) {
     const [challenge, setChallenge] = useState(location.state?.challenge);
     const [checking, setChecking] = useState(Boolean(sessionKey && !location.state?.challenge));
     const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
-    const [banner, setBanner] = useState(() => oauth ? { kind: "warning", text: oauth }
-        : mailFailed ? { kind: "warning", text: "Chưa gửi được email. Vui lòng gửi lại mã sau." } : notice);
+    const [banner, setBanner] = useState(() => mailFailed
+        ? { kind: "warning", text: "Chưa gửi được email. Vui lòng gửi lại mã sau." } : notice);
     const [toast, setToast] = useState(banner);
+
+    useEffect(() => {
+        if (mode !== "login") return;
+        const query = new URLSearchParams(location.search);
+        const error = query.get("error") ?? query.get("oauth");
+        if (!error) return;
+
+        const provider = { google: "Google", facebook: "Facebook" }[query.get("provider")];
+        const name = typeof provider === "string" ? provider : "mạng xã hội";
+        const text = error === "cancelled" ? `Bạn đã hủy đăng nhập bằng ${name}.`
+            : error === "failed" ? `Không thể kết nối tới ${name}. Vui lòng thử lại.`
+            : Object.hasOwn(OAUTH_MESSAGES, error) ? OAUTH_MESSAGES[error] : OAUTH_MESSAGES.server;
+        const feedback = { kind: "warning", text };
+        setBanner(feedback);
+        setToast(feedback);
+        for (const key of ["error", "oauth", "provider"]) query.delete(key);
+        navigate({ pathname: location.pathname, search: query.toString(), hash: location.hash },
+            { replace: true, state: location.state });
+    }, [location.pathname, location.search, location.hash, location.state, mode, navigate]);
 
     useEffect(() => {
         const previousTitle = document.title;
@@ -337,7 +383,7 @@ export default function AuthPage({ mode }) {
                     )}
                 </form>
             )}
-            {mode === "login" && <SocialButtons intended={intended} />}
+            {mode === "login" && <SocialButtons intended={intended} disabled={Boolean(busy)} />}
             {mode !== "login" && mode !== "register" && (
                 <Link to={loginLink} className={textLink + " inline-flex items-center gap-1.5 self-center text-sm"}>
                     <AuthIcon className="text-base">arrow_back</AuthIcon> Quay lại đăng nhập

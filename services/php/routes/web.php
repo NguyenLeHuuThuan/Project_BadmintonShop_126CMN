@@ -12,6 +12,11 @@ Route::get('/', function () {
     ]);
 });
 
+Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])
+    ->whereIn('provider', ['google', 'facebook'])->block();
+Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])
+    ->whereIn('provider', ['google', 'facebook'])->block();
+
 Route::prefix('api/auth')->group(function () {
     Route::get('/session', [AuthController::class, 'session'])->middleware('auth.session')->block();
     Route::post('/login', [AuthController::class, 'login'])->block();

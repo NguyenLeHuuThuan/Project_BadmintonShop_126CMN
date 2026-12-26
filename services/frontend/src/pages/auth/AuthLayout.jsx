@@ -19,6 +19,22 @@ export function AuthAlert({ kind, children }) {
     );
 }
 
+export function AuthToast({ id, toast, onDismiss }) {
+    return (
+        <div id={id} role="status" className="fixed z-50 bottom-4 right-4 left-4 sm:left-auto sm:max-w-sm font-auth-body">
+            {toast && (
+                <div className="relative rounded-xl border border-auth-border bg-white p-1 pr-9 shadow-lg">
+                    <AuthAlert kind={toast.kind}>{toast.text}</AuthAlert>
+                    <button type="button" aria-label="Đóng thông báo" onClick={onDismiss}
+                        className="absolute right-2 top-2.5 grid size-6 place-items-center rounded hover:bg-auth-background">
+                        <AuthIcon className="text-lg">close</AuthIcon>
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+}
+
 export default function AuthLayout({ children, toast, onDismiss }) {
     return (
         <div className="min-h-dvh flex flex-col bg-auth-background text-auth-secondary font-auth-body">
@@ -43,17 +59,7 @@ export default function AuthLayout({ children, toast, onDismiss }) {
             <footer className="px-4 pb-5 text-center text-sm text-auth-muted">
                 © 2026 BadmintonShop Việt Nam
             </footer>
-            <div id="toast-container" role="status" className="fixed z-50 bottom-4 right-4 left-4 sm:left-auto sm:max-w-sm">
-                {toast && (
-                    <div className="relative rounded-xl border border-auth-border bg-white p-1 pr-9 shadow-lg">
-                        <AuthAlert kind={toast.kind}>{toast.text}</AuthAlert>
-                        <button type="button" aria-label="Đóng thông báo" onClick={onDismiss}
-                            className="absolute right-2 top-2.5 grid size-6 place-items-center rounded hover:bg-auth-background">
-                            <AuthIcon className="text-lg">close</AuthIcon>
-                        </button>
-                    </div>
-                )}
-            </div>
+            <AuthToast id="toast-container" toast={toast} onDismiss={onDismiss} />
         </div>
     );
 }
