@@ -20,12 +20,18 @@ function SidebarContent({ pendingOrderCount, onCloseMobile, onLogout }) {
   const currentView = new URLSearchParams(search).get("view");
 
   const isNavActive = (path, view) => {
+    if (path === "/seller/revenue") {
+      return (
+        pathname === "/seller/revenue" ||
+        (pathname === "/seller/finance" &&
+          (!currentView || currentView === "revenue"))
+      );
+    }
     if (pathname !== path) return false;
     if (!view) return true;
     if (currentView) return currentView === view;
     if (path === "/seller/products") return view === "products";
     if (path === "/seller/orders") return view === "orders";
-    if (path === "/seller/finance") return view === "revenue";
     return false;
   };
 
@@ -108,9 +114,8 @@ function SidebarContent({ pendingOrderCount, onCloseMobile, onLogout }) {
       items: [
         {
           label: "Doanh thu & Giao dịch",
-          to: "/seller/finance?view=revenue",
-          path: "/seller/finance",
-          view: "revenue",
+          to: "/seller/revenue",
+          path: "/seller/revenue",
           icon: Wallet,
         },
         {
