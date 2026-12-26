@@ -50,9 +50,9 @@ Dự án gốc (Base / nhánh `main`) xây dựng website thương mại điện
 ├── compose.yaml                  # Docker Compose chung: php, frontend, fastapi, mysql, redis
 ├── .env.example                  # Biến môi trường chung cho Docker Compose (cổng, thông tin DB)
 ├── AGENTS.md                     # Tóm tắt quy ước repo cho nhóm
+├── DATABASE_GUIDE.md             # Hướng dẫn kết nối MySQL Workbench & đồng bộ DB nhóm
 ├── database/
 │   └── badminton_shop.sql        # Mẫu file MySQL chung (schema + dữ liệu mẫu đồ cầu lông)
-├── docs/                         # Tài liệu nhóm: sơ đồ ERD (docs/erd/), Postman (docs/postman/)
 └── services/
     ├── php/                      # === BACKEND LARAVEL ===
     │   ├── app/
@@ -123,7 +123,7 @@ Schema chuẩn của cả nhóm nằm tại `database/badminton_shop.sql` và đ
 | **Thanh toán** | `payments` | Giao dịch **Stripe** (`stripe_session_id`, `stripe_payment_intent_id`, webhook `payload`) và **COD**. |
 | **Đánh giá & Chatbot** | `reviews`, `chat_sessions`, `chat_messages` | Đánh giá sản phẩm và lịch sử trò chuyện với Chatbot trợ lý. |
 
-> **Quy tắc sửa DB**: Khi cần thêm bảng/cột, tạo **Laravel Migration mới** và cập nhật đồng bộ `database/badminton_shop.sql` rồi thông báo cho nhóm trước khi merge vào `main`.
+> **Quy tắc sửa & đồng bộ DB**: Xem hướng dẫn chi tiết về quy trình tạo Migration, đồng bộ nhóm sau khi `git pull` và kết nối MySQL Workbench tại **[DATABASE_GUIDE.md](./DATABASE_GUIDE.md)**.
 
 ---
 
@@ -159,8 +159,11 @@ Copy-Item services/fastapi/.env.example services/fastapi/.env
 > Phù hợp cho **mọi máy** — chỉ cần cài **Docker Desktop** (Docker Compose v2), **không cần cài PHP, Composer, NodeJS hay Python trên máy thật**.
 
 ```sh
-# 1. Build và khởi động toàn bộ 5 service (php, frontend, fastapi, mysql, redis)
+# 1a. Nếu máy ĐÃ CÓ MySQL (MySQL Workbench / XAMPP / Laragon): chỉ chạy 4 service (php, frontend, fastapi, redis)
 docker compose up -d --build
+
+# 1b. Nếu máy CHƯA CÓ MySQL: chạy cả 5 service (kèm container mysql ở cổng 3307)
+docker compose --profile docker-mysql up -d --build
 
 # 2. Tạo APP_KEY cho Laravel (chỉ chạy 1 lần đầu khi APP_KEY đang trống)
 docker compose exec php php artisan key:generate
