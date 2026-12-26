@@ -8,6 +8,7 @@ import SellerDashboardPage from "../pages/seller/SellerDashboardPage";
 import SellerProductsPage from "../pages/seller/SellerProductsPage";
 import SellerOrdersPage from "../pages/seller/SellerOrdersPage";
 import SellerLayout from "../layouts/Seller/SellerLayout";
+import AdminAccountsPage from "../pages/admin/AdminAccountsPage";
 
 function SellerModulePlaceholder({ title, owner }) {
     return (
@@ -83,6 +84,10 @@ export default function AppRoutes() {
                         />
                     }
                 />
+
+                {/* Admin Routes */}
+                <Route path="/admin" element={<Navigate to="/admin/customers" replace />} />
+                <Route path="/admin/customers" element={<AdminAccountsPage />} />
 
                 <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
