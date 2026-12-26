@@ -126,6 +126,7 @@ export default function SellerRevenuePage() {
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
+  const logoutAction = useRef(null);
   const timersRef = useRef([]);
 
   useEffect(() => {
@@ -258,7 +259,10 @@ export default function SellerRevenuePage() {
     <SellerLayout
       breadcrumb="Doanh thu & Giao dịch"
       toasts={toasts}
-      onLogout={() => setLogoutModalOpen(true)}
+      onLogout={(logout) => {
+        logoutAction.current = logout;
+        setLogoutModalOpen(true);
+      }}
     >
       {/* Tiêu đề trang + Khoảng thời gian đang chọn */}
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -792,7 +796,7 @@ export default function SellerRevenuePage() {
                 type="button"
                 onClick={() => {
                   setLogoutModalOpen(false);
-                  pushToast("Đã đăng xuất khỏi phiên làm việc");
+                  logoutAction.current?.();
                 }}
                 className="px-4 py-2 rounded bg-seller-error text-white font-seller-headline font-semibold text-xs hover:opacity-90"
               >

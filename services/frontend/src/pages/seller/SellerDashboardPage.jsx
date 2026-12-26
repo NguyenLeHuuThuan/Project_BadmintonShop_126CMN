@@ -46,6 +46,7 @@ export default function SellerDashboardPage() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
+  const logoutAction = useRef(null);
   const timersRef = useRef([]);
 
   useEffect(() => {
@@ -109,7 +110,10 @@ export default function SellerDashboardPage() {
       breadcrumb="Dashboard người bán"
       pendingOrderCount={kpis.activeProcessingCount}
       toasts={toasts}
-      onLogout={() => setLogoutModalOpen(true)}
+      onLogout={(logout) => {
+        logoutAction.current = logout;
+        setLogoutModalOpen(true);
+      }}
     >
       {/* Header tiêu đề + Bộ lọc kỳ + Nút thêm sản phẩm */}
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -496,7 +500,7 @@ export default function SellerDashboardPage() {
                 type="button"
                 onClick={() => {
                   setLogoutModalOpen(false);
-                  pushToast("Đã đăng xuất khỏi phiên làm việc mẫu");
+                  logoutAction.current?.();
                 }}
                 className="px-4 py-2 rounded bg-seller-error text-white font-seller-headline font-semibold text-xs hover:opacity-90"
               >
