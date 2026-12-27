@@ -329,26 +329,44 @@ def decide_route(
 # ==========================================
 # 5. XÂY DỰNG PROMPT & GỌI MÔ HÌNH + FALLBACK AN TOÀN
 # ==========================================
-def build_system_prompt(context_text: str, memories_text: str, route: str) -> str:
+def build_system_prompt(
+    context_text: str,
+    memories_text: str,
+    route: str,
+    product_context: str | None = None,
+) -> str:
     mem_block = (
         memories_text
         if (route == "LOCAL" or SEND_MEMORY_TO_CLOUD)
         else "Đã ẩn để bảo vệ quyền riêng tư khi gọi Cloud."
     )
+    clean_products = (product_context or "").strip()
+    product_rule = ""
+    product_section = ""
+    if clean_products:
+        product_rule = (
+            "\n5. Khi có mục [SẢN PHẨM HIỆN CÓ TẠI SHOP (DỮ LIỆU MYSQL THỰC TẾ)], "
+            "ưu tiên giới thiệu đúng sản phẩm, hãng, thông số, tình trạng còn hàng và mức giá thực tế trong đó; "
+            "tuyệt đối không bịa thêm sản phẩm hoặc mức giá ngoài danh sách."
+        )
+        product_section = (
+            f"\n\n[SẢN PHẨM HIỆN CÓ TẠI SHOP (DỮ LIỆU MYSQL THỰC TẾ)]\n{clean_products}"
+        )
+
     return f"""Bạn là trợ lý tư vấn của Shop Cầu Lông, trả lời ngắn gọn, thực tế và thân thiện.
-Tuân thủ 4 quy tắc bắt buộc:
+Tuân thủ các quy tắc bắt buộc:
 1. Ưu tiên tuyệt đối thông tin trong [TÀI LIỆU TRUY XUẤT] và ghi rõ [Nguồn: tên file] ở cuối câu hoặc cuối đoạn.
 2. Nếu [TÀI LIỆU TRUY XUẤT] trống:
    - Với câu hỏi kiến thức cầu lông phổ thông (kỹ thuật đánh, cách chọn vợt chung): dùng kiến thức sẵn có để tư vấn ngắn gọn.
    - Với câu hỏi về doanh thu, giá nhập, tồn kho cụ thể hoặc thông tin nội bộ chưa có trong tài liệu: nói thẳng hệ thống chưa có dữ liệu này, tuyệt đối không bịa số liệu.
 3. Trình bày gọn gàng bằng gạch đầu dòng khi so sánh hoặc liệt kê.
-4. Tuyệt đối không in ra các thẻ nội bộ như [ghi_nho], [system], [memory] trong câu trả lời.
+4. Tuyệt đối không in ra các thẻ nội bộ như [ghi_nho], [system], [memory] trong câu trả lời.{product_rule}
 
 [TRÍ NHỚ DÀI HẠN]
 {mem_block}
 
 [TÀI LIỆU TRUY XUẤT]
-{context_text}
+{context_text}{product_section}
 """
 
 
@@ -393,6 +411,7 @@ def ask_hybrid_assistant(
     user_query: str,
     history: list[dict] | None = None,
     mode: str = "auto",
+    product_context: str | None = None,
 ) -> dict:
     start_time = time.time()
 
@@ -410,7 +429,17 @@ def ask_hybrid_assistant(
         safe_context = mask_sensitive_text(context_text)
         safe_query = mask_sensitive_text(user_query)
         safe_history = mask_history(history)
-        sys_prompt = build_system_prompt(safe_context, memories_text, route="CLOUD")
+        safe_product_context = (
+            mask_sensitive_text(product_context)
+            if product_context and product_context.strip()
+            else None
+        )
+        sys_prompt = build_system_prompt(
+            safe_context,
+            memories_text,
+            route="CLOUD",
+            product_context=safe_product_context,
+        )
         try:
             answer = call_llm(
                 cloud_client, CLOUD_MODEL, sys_prompt, safe_query, safe_history
@@ -424,7 +453,12 @@ def ask_hybrid_assistant(
                 mask_sensitive_text(str(e)),
             )
             actual_route = "LOCAL"
-            sys_local = build_system_prompt(context_text, memories_text, route="LOCAL")
+            sys_local = build_system_prompt(
+                context_text,
+                memories_text,
+                route="LOCAL",
+                product_context=product_context,
+            )
             answer, model_used, local_note = call_local_llm(
                 sys_local, user_query, history
             )
@@ -433,7 +467,12 @@ def ask_hybrid_assistant(
                 note = f"{note} | {local_note}"
             record_session_stat("FALLBACK_TO_LOCAL")
     else:
-        sys_local = build_system_prompt(context_text, memories_text, route="LOCAL")
+        sys_local = build_system_prompt(
+            context_text,
+            memories_text,
+            route="LOCAL",
+            product_context=product_context,
+        )
         answer, model_used, local_note = call_local_llm(sys_local, user_query, history)
         if local_note:
             note = f"{reason} | {local_note}"

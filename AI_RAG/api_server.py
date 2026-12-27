@@ -93,6 +93,11 @@ class ChatRequest(BaseModel):
         default="auto",
         description="auto: tự định tuyến | local: ép Local | cloud: ép Cloud (trừ câu nhạy cảm)",
     )
+    product_context: str | None = Field(
+        default=None,
+        max_length=4000,
+        description="Danh sách sản phẩm thực tế từ MySQL do Laravel gửi sang (tùy chọn)",
+    )
 
     @field_validator("message")
     @classmethod
@@ -141,6 +146,7 @@ def chat_endpoint(req: ChatRequest):
             user_query=req.message,
             history=history_dicts,
             mode=req.mode,
+            product_context=req.product_context,
         )
     except APIConnectionError:
         raise HTTPException(
