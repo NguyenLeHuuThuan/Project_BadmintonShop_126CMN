@@ -86,7 +86,7 @@ export default function AppRoutes() {
         <BrowserRouter>
             <OAuthSuccessToast />
             <Routes>
-                <Route element={<RequireAccount roles={["admin"]} forbidden={<Suspense><AdminForbidden /></Suspense>} />}>
+                <Route element={<RequireAccount roles={["admin"]} editable forbidden={<Suspense><AdminForbidden /></Suspense>} />}>
                     <Route path="/admin/*" element={<Suspense fallback={<p role="status">Đang tải trang quản trị…</p>}><AdminApp /></Suspense>} />
                 </Route>
                 {AUTH_PAGES.map((mode) => (

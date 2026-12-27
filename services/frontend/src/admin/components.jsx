@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function Icon({ children }) {
     return <span className="material-symbols-outlined ai" aria-hidden="true">{children}</span>;
@@ -78,13 +78,25 @@ export function ConfirmModal({ title, onClose, onConfirm, confirmLabel = "Xác n
     </Dialog>;
 }
 
-export function Toast({ children }) {
-    return <div className="ad-toast" role="status"><Icon>check_circle</Icon>{children}</div>;
+export function Toast({ children, error = false }) {
+    return <div className={error ? "ad-toast ad-toast-error" : "ad-toast"} role={error ? "alert" : "status"}>
+        <Icon>{error ? "error" : "check_circle"}</Icon>{children}
+    </div>;
+}
+
+export function AccountAvatar({ user, source = user.avatar }) {
+    const [failedSource, setFailedSource] = useState(null);
+    return <span className="ad-avatar" aria-hidden="true">
+        {source && source !== failedSource
+            ? <img src={source} alt="" onError={() => setFailedSource(source)} />
+            : user.name?.trim().charAt(0).toLocaleUpperCase() || "A"}
+    </span>;
 }
 
 const statusTones = {
     PENDING: "amber", UNPAID: "amber", CONFIRMED: "blue", PACKING: "violet", SHIPPING: "blue",
     COMPLETED: "green", PAID: "green", FAILED: "red", CANCELLED: "red", RETURN_REQUESTED: "amber", REFUNDED: "gray",
+    active: "green", inactive: "amber", banned: "red",
 };
 
 export function StatusBadge({ value, label }) {

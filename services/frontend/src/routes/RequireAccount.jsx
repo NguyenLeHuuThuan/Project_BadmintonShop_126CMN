@@ -1,22 +1,36 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { readAuthSession } from "../api/authApi";
 
-export default function RequireAccount({ roles, forbidden }) {
+export default function RequireAccount({ roles, forbidden, editable = false }) {
     const { pathname, search, hash } = useLocation();
     const intended = pathname + search + hash;
     const [session, setSession] = useState();
     const [failed, setFailed] = useState(false);
+    const revision = useRef(0);
+
+    function updateUser(profile) {
+        revision.current++;
+        setSession(current => {
+            if (current?.user?.id !== profile.id) return current;
+            const { name, phone, avatar } = profile;
+            return { ...current, user: { ...current.user, name, phone, avatar } };
+        });
+    }
 
     useEffect(() => {
         let current = true;
         let latest = 0;
         async function verify() {
             const sequence = ++latest;
+            const expectedRevision = revision.current;
             try {
                 const result = await readAuthSession();
                 if (current && sequence === latest) {
-                    setSession(result);
+                    setSession(previous => result.user && revision.current !== expectedRevision
+                        && previous?.user?.id === result.user.id
+                        ? { ...result, user: { ...result.user, name: previous.user.name, phone: previous.user.phone, avatar: previous.user.avatar } }
+                        : result);
                     setFailed(false);
                 }
             } catch {
@@ -52,5 +66,5 @@ export default function RequireAccount({ roles, forbidden }) {
             </main>
         );
     }
-    return <Outlet context={session.user} />;
+    return <Outlet context={editable ? { user: session.user, updateUser } : session.user} />;
 }

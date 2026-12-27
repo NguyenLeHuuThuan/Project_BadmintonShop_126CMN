@@ -209,7 +209,8 @@ class AuthController extends Controller
             ['email', 'expiresAt', 'resendAt']);
 
         return $this->success([
-            'user' => $user?->only(['id', 'name', 'username', 'email', 'phone', 'avatar', 'role']),
+            'user' => $user ? $user->only(['id', 'name', 'username', 'email', 'phone', 'avatar', 'role', 'status', 'created_at'])
+                + ['hasPassword' => $user->password !== null] : null,
             'verification' => $challenge('verification'),
             'recovery' => $challenge('recovery'),
             'social' => $challenge('social'),
