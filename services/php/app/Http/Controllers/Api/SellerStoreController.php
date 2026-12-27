@@ -5,24 +5,37 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storages;
+use Illuminate\Support\Facades\Storage;
 
 class SellerStoreController extends Controller
 {
+    private function resolveSeller(Request $request)
+    {
+        $seller = $request->user();
+
+        if (!$seller) {
+            $sellerId = $request->input('seller_id') ?? $request->query('seller_id');
+            $query = DB::table('users')
+                ->where('role', 'seller')
+                ->whereNull('deleted_at');
+
+            if ($sellerId) {
+                $query->where('id', $sellerId);
+            }
+
+            $seller = $query->first();
+        }
+
+        return $seller;
+    }
+
     /**
      * Lấy thông tin của hàng ( tài khoản seller) & thống kê tổng quan
      * Get api/seller/store
      */
     public function show(Request $request){
         // láy user seller đang đăng nhập
-        $seller = $request -> user();
-
-        if(!$seller){
-            $seller = DB::table('users')
-            ->where('role', 'seller')
-            ->whereNull('deleted_at')
-            ->first();
-        }
+        $seller = $this->resolveSeller($request);
 
         if (!$seller) {
             return response()->json([
@@ -72,14 +85,7 @@ class SellerStoreController extends Controller
      */
     public function update(Request $request)
     {
-        $seller = $request->user();
-
-        if (!$seller) {
-            $seller = DB::table('users')
-                ->where('role', 'seller')
-                ->whereNull('deleted_at')
-                ->first();
-        }
+        $seller = $this->resolveSeller($request);
 
         if (!$seller) {
             return response()->json([
@@ -115,14 +121,7 @@ class SellerStoreController extends Controller
      */
     public function updateAvatar(Request $request)
     {
-        $seller = $request->user();
-
-        if (!$seller) {
-            $seller = DB::table('users')
-                ->where('role', 'seller')
-                ->whereNull('deleted_at')
-                ->first();
-        }
+        $seller = $this->resolveSeller($request);
 
         if (!$seller) {
             return response()->json([

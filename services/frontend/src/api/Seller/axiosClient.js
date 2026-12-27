@@ -6,6 +6,8 @@ const axiosClient = axios.create({
     "Content-Type": "application/json",
     Accept: "application/json",
   },
+  withCredentials: true,
+  withXSRFToken: true,
 });
 
 axiosClient.interceptors.request.use((config) => {
