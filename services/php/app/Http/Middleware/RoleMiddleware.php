@@ -32,6 +32,13 @@ class RoleMiddleware
             ], 403);
         }
 
+        if ($user->status !== 'active' || $user->email_verified_at === null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tài khoản hiện không còn quyền thực hiện thao tác này.',
+            ], 403);
+        }
+
         return $next($request);
     }
 }
