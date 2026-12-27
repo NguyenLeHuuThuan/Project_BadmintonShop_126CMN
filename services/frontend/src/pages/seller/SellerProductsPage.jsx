@@ -163,7 +163,6 @@ export default function SellerProductsPage() {
     <SellerLayout
       breadcrumb={breadcrumbMap[activeView]}
       toasts={toasts}
-      onLogout={() => pushToast("Đã đăng xuất khỏi phiên làm việc mẫu")}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-seller-outline-variant pb-4">
         <button

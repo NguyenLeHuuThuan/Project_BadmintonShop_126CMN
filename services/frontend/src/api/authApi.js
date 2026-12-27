@@ -1,0 +1,43 @@
+import axios from "axios";
+
+const apiUrl = (import.meta.env.VITE_API_URL || "http://localhost:8000/api").replace(/\/+$/, "");
+const http = axios.create({
+    baseURL: apiUrl,
+    headers: { Accept: "application/json" },
+    withCredentials: true,
+    withXSRFToken: true,
+});
+
+export async function readAuthSession() {
+    try {
+        const { data } = await http.get("/auth/session", { withXSRFToken: false });
+        return data.data;
+    } catch (error) {
+        if (error.response?.status === 401) return { user: null };
+        throw error;
+    }
+}
+
+export async function submitAuth(path, fields) {
+    const csrf = () => http.get(apiUrl.replace(/\/api$/, "") + "/sanctum/csrf-cookie", { withXSRFToken: false });
+
+    if (!document.cookie.split("; ").some((cookie) => cookie.startsWith("XSRF-TOKEN="))) {
+        await csrf();
+    }
+
+    try {
+        const { data } = await http.post("/auth/" + path, fields);
+        return data;
+    } catch (error) {
+        if (error.response?.status !== 419) throw error;
+        await csrf();
+        const { data } = await http.post("/auth/" + path, fields);
+        return data;
+    }
+}
+
+export function socialAuthUrl(provider, intended) {
+    const url = new URL(apiUrl.replace(/\/api$/, "") + "/auth/" + provider + "/redirect", window.location.origin);
+    if (intended) url.searchParams.set("intended", intended);
+    return url.href;
+}
