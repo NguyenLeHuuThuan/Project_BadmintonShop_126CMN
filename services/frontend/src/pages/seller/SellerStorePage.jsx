@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Star, Store, ImagePlus } from "lucide-react";
 import SellerLayout from "../../layouts/Seller/SellerLayout";
 import SellerStorePageApi from "../../api/Seller/SellerStorePageApi";
+import { readAuthSession } from "../../api/authApi";
 const EMPTY_FORM = {
     name: "",
     status: "active",
@@ -33,7 +34,9 @@ export default function SellerStorePage() {
         const fetchStore = async () => {
             setLoading(true);
             try {
-                const res = await SellerStorePageApi.getStore();
+                const session = await readAuthSession();
+                const sellerId = session?.user?.id;
+                const res = await SellerStorePageApi.getStore(sellerId);
                 const data = res?.data || res;
                 if (data) {
                     setStore(data);
@@ -66,7 +69,7 @@ export default function SellerStorePage() {
 
         setSaving(true);
         try {
-            const res = await SellerStorePageApi.updateStore(formData);
+            const res = await SellerStorePageApi.updateStore(formData, store.id);
             const updated = res?.data || { ...store, ...formData };
             setStore(updated);
             addToast("Đã lưu thay đổi thông tin cửa hàng");
@@ -83,7 +86,7 @@ export default function SellerStorePage() {
         if (!file || !store) return;
 
         try {
-            const res = await SellerStorePageApi.updateAvatar(file);
+            const res = await SellerStorePageApi.updateAvatar(file, store.id);
             const newAvatar = res?.avatar;
             if (newAvatar) {
                 setStore((prev) => ({ ...prev, avatar: newAvatar }));
