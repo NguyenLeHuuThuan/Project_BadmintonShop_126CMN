@@ -36,6 +36,16 @@ export default function Header({ account, cartQuantity }) {
         });
         return () => controller.abort();
     }, [user?.id, user?.role, cartQuantity, location.pathname]);
+    useEffect(() => {
+        const handleCartUpdated = (event) => {
+            const nextQty = event?.detail?.totalQuantity;
+            if (typeof nextQty === "number") {
+                setCartCount(nextQty);
+            }
+        };
+        window.addEventListener("cart:updated", handleCartUpdated);
+        return () => window.removeEventListener("cart:updated", handleCartUpdated);
+    }, []);
     const currentFullUrl = `${location.pathname}${location.search}`;
 
     const isNavActive = (item) => {
@@ -96,7 +106,7 @@ export default function Header({ account, cartQuantity }) {
                     >
                         <ShoppingCart className="w-6 h-6" />
                         <span className="absolute top-0 right-0 bg-red-600 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
-                            {cartQuantity ?? (user?.role === "customer" ? cartCount ?? 0 : 4)}
+                            {cartQuantity ?? (user?.role === "customer" ? cartCount ?? 0 : 0)}
                         </span>
                     </Link>
 

@@ -2,7 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Customer\AddressController;
-use App\Http\Controllers\Customer\CartController;
+use App\Http\Controllers\Api\CartController;
 use App\Http\Controllers\Customer\EmailController;
 use App\Http\Controllers\Customer\OrderController;
 use App\Http\Controllers\Customer\ReviewController;
@@ -49,6 +49,7 @@ Route::prefix('api/auth')->group(function () {
         Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->whereNumber('order')->block();
         Route::post('/orders/{order}/reorder', [CartController::class, 'reorder'])->whereNumber('order')->block();
         Route::get('/cart', [CartController::class, 'index']);
+        Route::post('/cart', [CartController::class, 'store'])->block();
         Route::patch('/cart/{item}', [CartController::class, 'update'])->whereNumber('item')->block();
         Route::delete('/cart/{item}', [CartController::class, 'destroy'])->whereNumber('item')->block();
         Route::get('/reviews', [ReviewController::class, 'index']);

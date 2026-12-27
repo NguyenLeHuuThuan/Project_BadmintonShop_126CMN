@@ -30,8 +30,23 @@ export const reviewApi = {
     remove: id => submitAuth("reviews/" + id, undefined, "delete"),
 };
 
+export function emitCartUpdated(totalQuantity) {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(
+        new CustomEvent("cart:updated", {
+            detail: { totalQuantity },
+        })
+    );
+}
+
 export const cartApi = {
     list: signal => readAccount("cart", undefined, signal),
+    add: (productId, quantity = 1, productVariantId = null) =>
+        submitAuth("cart", {
+            product_id: productId,
+            quantity,
+            ...(productVariantId ? { product_variant_id: productVariantId } : {}),
+        }, "post"),
     update: (id, quantity) => submitAuth("cart/" + id, { quantity }, "patch"),
     remove: id => submitAuth("cart/" + id, undefined, "delete"),
 };

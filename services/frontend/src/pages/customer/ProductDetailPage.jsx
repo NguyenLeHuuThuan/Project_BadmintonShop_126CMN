@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
     Star,
     ShoppingCart,
@@ -12,6 +12,7 @@ import {
 
 import CustomerLayout from "../../layouts/Customer/CustomerLayout";
 import { MOCK_PRODUCT_DETAIL } from "../../api/Customer/ProductApi";
+import { cartApi, emitCartUpdated } from "../../api/Customer/accountApi";
 
 import { formatPrice as formatVND } from "../../utils/formatCurrency";
 
@@ -19,6 +20,10 @@ import { formatPrice as formatVND } from "../../utils/formatCurrency";
 
 export default function ProductDetailPage() {
     const { id } = useParams(); // lấy id từ URL / products/:id
+    const navigate = useNavigate();
+    const location = useLocation();
+    const [addingToCart, setAddingToCart] = useState(false);
+    const [addedToCart, setAddedToCart] = useState(false);
 
     useEffect(() => {
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -211,10 +216,30 @@ export default function ProductDetailPage() {
                         <div className="flex items-center gap-3 mb-6">
                             <button
                                 type="button"
-                                className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition"
+                                disabled={addingToCart}
+                                onClick={async () => {
+                                    if (addingToCart) return;
+                                    setAddingToCart(true);
+                                    try {
+                                        const targetProductId = Number(id) || product.id;
+                                        const response = await cartApi.add(targetProductId, quantity);
+                                        if (typeof response?.summary?.total_quantity === "number") {
+                                            emitCartUpdated(response.summary.total_quantity);
+                                        }
+                                        setAddedToCart(true);
+                                        setTimeout(() => setAddedToCart(false), 1800);
+                                    } catch (error) {
+                                        if (error?.response?.status === 401) {
+                                            navigate("/login", { state: { from: location.pathname } });
+                                        }
+                                    } finally {
+                                        setAddingToCart(false);
+                                    }
+                                }}
+                                className="flex-1 bg-red-600 hover:bg-red-700 text-white font-semibold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                                 <ShoppingCart className="w-5 h-5" />
-                                Thêm vào giỏ hàng
+                                {addingToCart ? "Đang thêm..." : addedToCart ? "Đã thêm vào giỏ" : "Thêm vào giỏ hàng"}
                             </button>
                             <button
                                 type="button"
