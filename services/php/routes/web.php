@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ForgotPasswordController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SocialAuthController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,12 @@ Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'
 
 Route::prefix('api/auth')->group(function () {
     Route::get('/session', [AuthController::class, 'session'])->middleware('auth.session')->block();
+    Route::middleware(['auth:web', 'auth.session'])->group(function () {
+        Route::post('/profile', [ProfileController::class, 'update'])->block();
+        Route::post('/profile/password', [ProfileController::class, 'changePassword'])->block();
+        Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar'])->block();
+        Route::delete('/profile/avatar', [ProfileController::class, 'destroyAvatar'])->block();
+    });
     Route::post('/login', [AuthController::class, 'login'])->block();
     Route::post('/logout', [AuthController::class, 'logout'])->block();
     Route::post('/register', [AuthController::class, 'register'])->block();

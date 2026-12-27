@@ -3,7 +3,8 @@ import { Link, Navigate, useLocation, useNavigate, useOutletContext } from "reac
 import { logoutAccount } from "../api/authApi";
 import AuthLayout from "../pages/auth/AuthLayout";
 import { adminDestination, groups, views } from "./navigation";
-import { ConfirmModal, DataTable, Dialog, Icon, KpiCard, KpiGrid, PageHeader } from "./components";
+import { AccountAvatar, ConfirmModal, DataTable, Dialog, Icon, KpiCard, KpiGrid, PageHeader } from "./components";
+import AdminProfile from "./AdminProfile";
 import Orders from "./Orders";
 import "./admin.css";
 
@@ -90,9 +91,9 @@ function AdminLayout({ view, user, children }) {
                     <Link to="/admin/dashboard">Quản trị</Link><Icon>chevron_right</Icon><strong aria-current="page">{title}</strong>
                 </nav>
                 <Link to="/" className="shop-link" aria-label="Xem trang khách hàng"><Icon>open_in_new</Icon><span>Xem trang khách hàng</span></Link>
-                <Link className="user-badge" aria-label="Hồ sơ quản trị" to="/admin/profile">
-                    <span className="ad-avatar">{user.name?.trim().charAt(0) || "A"}</span>
-                    <span className="ad-user-name">{user.name}<small>Quản trị viên</small></span>
+                <Link className="user-badge" aria-label="Hồ sơ quản trị" title={user.name} to="/admin/profile">
+                    <AccountAvatar user={user} />
+                    <span className="ad-user-name"><span>{user.name}</span><small>Quản trị viên</small></span>
                 </Link>
             </header>
             <main className="ad-main">{children}</main>
@@ -106,13 +107,14 @@ function AdminLayout({ view, user, children }) {
 
 export default function AdminApp() {
     const { pathname, search, hash } = useLocation();
-    const user = useOutletContext();
+    const { user, updateUser } = useOutletContext();
     const current = pathname + search + hash;
     const destination = adminDestination(current);
 
     if (destination !== current) return <Navigate replace to={destination} />;
     const view = pathname.slice(7);
     return <div className="admin"><AdminLayout view={view} user={user}>
-        {view === "orders" ? <Orders admin={user} /> : <ModulePlaceholder view={view} />}
+        {view === "orders" ? <Orders admin={user} /> : view === "profile"
+            ? <AdminProfile key={user.id} user={user} onUpdate={updateUser} /> : <ModulePlaceholder view={view} />}
     </AdminLayout></div>;
 }

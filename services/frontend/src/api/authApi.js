@@ -18,20 +18,21 @@ export async function readAuthSession() {
     }
 }
 
-export async function submitAuth(path, fields) {
+export async function submitAuth(path, fields, method = "post") {
     const csrf = () => http.get(apiUrl.replace(/\/api$/, "") + "/sanctum/csrf-cookie", { withXSRFToken: false });
+    const submit = () => http.request({ method, url: "/auth/" + path, data: fields });
 
     if (!document.cookie.split("; ").some((cookie) => cookie.startsWith("XSRF-TOKEN="))) {
         await csrf();
     }
 
     try {
-        const { data } = await http.post("/auth/" + path, fields);
+        const { data } = await submit();
         return data;
     } catch (error) {
         if (error.response?.status !== 419) throw error;
         await csrf();
-        const { data } = await http.post("/auth/" + path, fields);
+        const { data } = await submit();
         return data;
     }
 }
