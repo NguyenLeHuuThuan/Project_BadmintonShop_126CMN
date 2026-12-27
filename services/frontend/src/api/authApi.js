@@ -36,6 +36,15 @@ export async function submitAuth(path, fields) {
     }
 }
 
+export async function logoutAccount() {
+    try {
+        await submitAuth("logout");
+    } catch (error) {
+        if (error.response?.status !== 401) throw error;
+    }
+    localStorage.removeItem("auth_token");
+}
+
 export function socialAuthUrl(provider, intended) {
     const url = new URL(apiUrl.replace(/\/api$/, "") + "/auth/" + provider + "/redirect", window.location.origin);
     if (intended) url.searchParams.set("intended", intended);

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { readAuthSession } from "../api/authApi";
 
-export default function RequireAccount({ roles }) {
+export default function RequireAccount({ roles, forbidden }) {
     const { pathname, search, hash } = useLocation();
     const intended = pathname + search + hash;
     const [session, setSession] = useState();
@@ -10,15 +10,27 @@ export default function RequireAccount({ roles }) {
 
     useEffect(() => {
         let current = true;
-        readAuthSession().then((result) => {
-            if (current) {
-                setSession(result);
-                setFailed(false);
+        let latest = 0;
+        async function verify() {
+            const sequence = ++latest;
+            try {
+                const result = await readAuthSession();
+                if (current && sequence === latest) {
+                    setSession(result);
+                    setFailed(false);
+                }
+            } catch {
+                if (current && sequence === latest) setFailed(true);
             }
-        }).catch(() => {
-            if (current) setFailed(true);
-        });
-        return () => { current = false; };
+        }
+        verify();
+        window.addEventListener("focus", verify);
+        window.addEventListener("pageshow", verify);
+        return () => {
+            current = false;
+            window.removeEventListener("focus", verify);
+            window.removeEventListener("pageshow", verify);
+        };
     }, [intended]);
 
     if (failed) {
@@ -32,6 +44,7 @@ export default function RequireAccount({ roles }) {
     if (!session) return <p role="status" className="p-6 text-center">Đang kiểm tra phiên đăng nhập…</p>;
     if (!session.user) return <Navigate to={`/login?intended=${encodeURIComponent(intended)}`} replace />;
     if (roles && !roles.includes(session.user.role)) {
+        if (forbidden) return forbidden;
         return (
             <main className="min-h-screen grid place-content-center gap-3 text-center">
                 <p role="alert">Tài khoản của bạn không có quyền truy cập trang này.</p>

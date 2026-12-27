@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useSearchParams } from "react-router-dom";
 import HomePage from "../pages/customer/HomePage";
 import ProductsPage from "../pages/customer/ProductsPage";
@@ -14,6 +15,8 @@ import OAuthSuccessToast from "../pages/auth/OAuthSuccessToast";
 import RequireAccount from "./RequireAccount";
 
 const AUTH_PAGES = ["login", "register", "forgot-password", "verify-email", "reset-code", "verify-social", "reset-password"];
+const AdminApp = lazy(() => import("../admin/AdminApp"));
+const AdminForbidden = lazy(() => import("../admin/AdminApp").then(module => ({ default: module.AdminForbidden })));
 
 function SellerModulePlaceholder({ title, owner }) {
     return (
@@ -81,6 +84,9 @@ export default function AppRoutes() {
         <BrowserRouter>
             <OAuthSuccessToast />
             <Routes>
+                <Route element={<RequireAccount roles={["admin"]} forbidden={<Suspense><AdminForbidden /></Suspense>} />}>
+                    <Route path="/admin/*" element={<Suspense fallback={<p role="status">Đang tải trang quản trị…</p>}><AdminApp /></Suspense>} />
+                </Route>
                 {AUTH_PAGES.map((mode) => (
                     <Route key={mode} path={`/${mode}`} element={<AuthPage key={mode} mode={mode} />} />
                 ))}

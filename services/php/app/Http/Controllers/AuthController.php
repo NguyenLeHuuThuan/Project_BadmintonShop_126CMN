@@ -79,7 +79,7 @@ class AuthController extends Controller
                     ], 409);
                 }
 
-                $credentials = ['id' => $user->id, 'status' => 'active', 'password' => $password,
+                $credentials = ['id' => $user->id, 'role' => $user->role->value, 'status' => 'active', 'password' => $password,
                     fn ($query) => $query->whereNotNull('email_verified_at')];
 
                 if (! Auth::attempt($credentials, $request->boolean('remember'))) {

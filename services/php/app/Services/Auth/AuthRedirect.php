@@ -25,7 +25,12 @@ class AuthRedirect
         $firstSegment = explode('/', $route)[1];
 
         if (in_array($firstSegment, ['api', 'login', 'register', 'forgot-password', 'reset-password',
-            'verify-email', 'reset-code', 'verify-social', 'admin'], true)) {
+            'verify-email', 'reset-code', 'verify-social'], true)) {
+            return null;
+        }
+
+        if ($firstSegment === 'admin' && ($user && ! $user->isAdmin()
+            || rtrim($route, '/') === '/admin/login')) {
             return null;
         }
 
@@ -54,7 +59,11 @@ class AuthRedirect
             }
         }
 
-        return $user->isSeller() || $user->isAdmin() ? '/seller/dashboard' : '/';
+        return match (true) {
+            $user->isAdmin() => '/admin/dashboard',
+            $user->isSeller() => '/seller/dashboard',
+            default => '/',
+        };
     }
 
     public static function frontend(string $path): string

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { submitAuth } from "../../api/authApi";
+import { logoutAccount } from "../../api/authApi";
 import SellerHeader from "../../components/common/Seller/SellerHeader";
 import SellerSidebar from "../../components/common/Seller/SellerSidebar";
 import SellerToast from "../../components/common/Seller/SellerToast";
@@ -22,7 +22,7 @@ export default function SellerLayout({
     setLogoutBusy(true);
     setLogoutError("");
     try {
-      await submitAuth("logout");
+      await logoutAccount();
       navigate("/login", {
         replace: true,
         state: { signedOut: true, notice: { kind: "success", text: "Đã đăng xuất." } },

@@ -18,6 +18,30 @@ class AuthenticationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_shared_login_restores_admin_destinations_only_for_active_admins(): void
+    {
+        $credentials = ['identifier' => 'operator', 'password' => 'Badminton123'];
+        $user = User::factory()->create(['username' => 'operator', 'role' => 'seller', 'password' => $credentials['password']]);
+        $intended = ['intended' => '/admin/orders?source=direct#results'];
+        $this->postJson('/api/auth/login', $credentials + $intended)
+            ->assertOk()->assertJsonPath('data.redirect', '/seller/dashboard');
+        $this->postJson('/api/auth/logout')->assertOk();
+        $user->update(['role' => 'customer']);
+        $this->postJson('/api/auth/login', $credentials + $intended)
+            ->assertOk()->assertJsonPath('data.redirect', '/');
+        $this->postJson('/api/auth/logout')->assertOk();
+        $user->update(['role' => 'admin', 'status' => 'inactive']);
+        $this->postJson('/api/auth/login', $credentials)->assertForbidden();
+        $user->update(['status' => 'active']);
+        $this->postJson('/api/auth/login', $credentials + $intended)
+            ->assertOk()->assertJsonPath('data.redirect', $intended['intended']);
+        $this->getJson('/api/auth/session')->assertJsonPath('data.user.role', 'admin');
+        $this->postJson('/api/auth/logout')->assertOk();
+        $this->getJson('/api/auth/session')->assertJsonPath('data.user', null);
+        $this->postJson('/api/auth/login', $credentials + ['intended' => '/admin/login'])
+            ->assertOk()->assertJsonPath('data.redirect', '/admin/dashboard');
+    }
+
     public function test_registration_limits_attempts_and_resends_before_allowing_login(): void
     {
         Mail::fake();
