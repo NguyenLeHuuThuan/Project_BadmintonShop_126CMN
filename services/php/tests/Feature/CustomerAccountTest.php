@@ -21,13 +21,20 @@ class CustomerAccountTest extends TestCase
         $this->getJson('/api/auth/addresses')->assertUnauthorized();
         $this->actingAs($customer);
         $fields = ['recipient_name' => 'Nguyễn Văn An', 'phone' => '0901234567', 'street' => '12 Nguyễn Huệ',
-            'province' => 'TP Hồ Chí Minh', 'district' => 'Quận 1', 'ward' => 'Bến Nghé', 'is_default' => false];
-        $first = $this->postJson('/api/auth/addresses', $fields)->assertOk()->json('data.0.id');
-        $second = $this->postJson('/api/auth/addresses', $fields)->assertOk()->json('data.1.id');
+            'province' => 'Thành phố Hồ Chí Minh', 'ward' => 'Phường Sài Gòn', 'is_default' => false];
+        $first = $this->postJson('/api/auth/addresses', $fields + ['label' => ' Nhà riêng '])
+            ->assertOk()->assertJsonMissingPath('data.0.district')->assertJsonPath('data.0.label', 'Nhà riêng')->json('data.0.id');
+        $second = $this->postJson('/api/auth/addresses', $fields)->assertOk()->assertJsonPath('data.1.label', null)->json('data.1.id');
         $this->assertDatabaseHas('customer_addresses', ['id' => $first, 'is_default' => true]);
         $this->patchJson("/api/auth/addresses/{$second}/default")->assertOk()->assertJsonPath('data.0.id', $second);
         $this->patchJson("/api/auth/addresses/{$first}", array_replace($fields, ['street' => 'Số 13']))->assertOk();
-        $this->assertDatabaseHas('customer_addresses', ['id' => $first, 'is_default' => false, 'street' => 'Số 13']);
+        $this->assertDatabaseHas('customer_addresses', ['id' => $first, 'is_default' => false, 'street' => 'Số 13', 'label' => 'Nhà riêng']);
+        $this->patchJson("/api/auth/addresses/{$first}", $fields + ['label' => 'Sân cầu lông'])
+            ->assertOk()->assertJsonPath('data.1.label', 'Sân cầu lông');
+        $this->patchJson("/api/auth/addresses/{$first}", $fields + ['label' => str_repeat('a', 33)])
+            ->assertUnprocessable()->assertJsonValidationErrors('label');
+        $this->patchJson("/api/auth/addresses/{$first}", $fields + ['label' => null])
+            ->assertOk()->assertJsonPath('data.1.label', null);
         $this->actingAs(User::factory()->create())->deleteJson("/api/auth/addresses/{$second}")->assertNotFound();
         $this->actingAs($customer)->deleteJson("/api/auth/addresses/{$second}")->assertOk()->assertJsonPath('data.0.id', $first);
         $this->assertDatabaseHas('customer_addresses', ['id' => $first, 'is_default' => true]);
