@@ -33,6 +33,9 @@ Route::prefix('home')->group(function () {
 // Seller routes
 require __DIR__ . '/SellerApi.php';
 
+// Admin routes
+require __DIR__ . '/admin_orders.php';
+
 
 // TODO: Các thành viên tự tạo nhánh và bổ sung routes theo module:
 // - Admin (CRUD users, categories, brands, thống kê hệ thống)
