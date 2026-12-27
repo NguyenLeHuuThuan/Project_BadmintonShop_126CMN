@@ -24,7 +24,7 @@ class ProfileController extends Controller
     public function update(ProfileUpdateRequest $request): JsonResponse
     {
         $user = $request->user();
-        $user->fill($request->safe()->only(['name', 'phone']));
+        $user->fill($request->safe()->only(['name', 'phone', 'birthday', 'gender']));
         $user->save();
 
         return $this->success($this->payload($user), 'Đã cập nhật thông tin cá nhân.');
@@ -74,7 +74,7 @@ class ProfileController extends Controller
 
     private function payload(User $user): array
     {
-        return $user->only(['id', 'name', 'username', 'email', 'phone', 'avatar', 'role']);
+        return $user->only(['id', 'name', 'username', 'email', 'phone', 'birthday', 'gender', 'avatar', 'role']);
     }
 
     private function replaceAvatar(User $account, ?string $url): User

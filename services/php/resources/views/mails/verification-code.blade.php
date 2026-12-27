@@ -11,6 +11,7 @@
         <p>{{ match ($purpose) {
             'recovery' => 'Sử dụng mã sau để đặt lại mật khẩu.',
             'social' => 'Sử dụng mã sau để xác nhận email khi đăng nhập bằng Google hoặc Facebook.',
+            'profile-email' => 'Sử dụng mã sau để xác nhận yêu cầu đổi email đăng nhập.',
             default => 'Sử dụng mã sau để xác thực email đăng ký tài khoản.',
         } }}</p>
         <p style="font: bold 28px monospace; letter-spacing:6px; color:#D92332;">{{ $code }}</p>

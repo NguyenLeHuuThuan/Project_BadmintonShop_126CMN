@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Search, Heart, ShoppingCart, User } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
+import { readAuthSession } from "../../../api/authApi";
+import { cartApi } from "../../../api/Customer/accountApi";
 
 const NAV_LINKS = [
     { label: "Trang chủ", to: "/", exact: true },
@@ -12,8 +14,28 @@ const NAV_LINKS = [
     { label: "Phụ kiện", to: "/products?category=accessory" },
 ];
 
-export default function Header() {
+export default function Header({ account, cartQuantity }) {
     const location = useLocation();
+    const [sessionUser, setSessionUser] = useState(null);
+    const [cartCount, setCartCount] = useState(null);
+    useEffect(() => {
+        if (account !== undefined) return;
+        let active = true;
+        readAuthSession().then(session => { if (active) setSessionUser(session.user); })
+            .catch(() => { if (active) setSessionUser(null); });
+        return () => { active = false; };
+    }, [account, location.pathname]);
+    const user = account === undefined ? sessionUser : account;
+    useEffect(() => {
+        if (cartQuantity !== undefined || user?.role !== "customer") return;
+        const controller = new AbortController();
+        cartApi.list(controller.signal).then(items => {
+            if (!controller.signal.aborted) setCartCount(items.reduce((sum, item) => sum + item.quantity, 0));
+        }).catch(() => {
+            if (!controller.signal.aborted) setCartCount(null);
+        });
+        return () => controller.abort();
+    }, [user?.id, user?.role, cartQuantity, location.pathname]);
     const currentFullUrl = `${location.pathname}${location.search}`;
 
     const isNavActive = (item) => {
@@ -74,12 +96,14 @@ export default function Header() {
                     >
                         <ShoppingCart className="w-6 h-6" />
                         <span className="absolute top-0 right-0 bg-red-600 text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
-                            4
+                            {cartQuantity ?? (user?.role === "customer" ? cartCount ?? 0 : 4)}
                         </span>
                     </Link>
 
                     <Link
                         to="/profile"
+                        title={user ? `${user.name} · ${user.email}` : "Tài khoản"}
+                        aria-label={user ? `Tài khoản của ${user.name}` : "Tài khoản"}
                         className="flex items-center gap-2 border border-gray-200 rounded-full px-3 sm:px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
                     >
                         <User className="w-4 h-4" />

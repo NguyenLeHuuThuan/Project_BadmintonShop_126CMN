@@ -3,7 +3,6 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useSearchParams } from "r
 import HomePage from "../pages/customer/HomePage";
 import ProductsPage from "../pages/customer/ProductsPage";
 import ProductDetailPage from "../pages/customer/ProductDetailPage";
-import ProfilePage from "../pages/customer/ProfilePage";
 import CartPage from "../pages/customer/CartPage";
 import SellerDashboardPage from "../pages/seller/SellerDashboardPage";
 import SellerProductsPage from "../pages/seller/SellerProductsPage";
@@ -18,6 +17,7 @@ import RequireAccount from "./RequireAccount";
 
 const AUTH_PAGES = ["login", "register", "forgot-password", "verify-email", "reset-code", "verify-social", "reset-password"];
 const AdminApp = lazy(() => import("../admin/AdminApp"));
+const ProfilePage = lazy(() => import("../pages/customer/ProfilePage"));
 const AdminForbidden = lazy(() => import("../admin/AdminApp").then(module => ({ default: module.AdminForbidden })));
 
 function SellerModulePlaceholder({ title, owner }) {
@@ -98,8 +98,8 @@ export default function AppRoutes() {
                 <Route path="/products" element={<ProductsPage />} />
                 <Route path="/products/:id" element={<ProductDetailPage />} />
                 <Route path="/cart" element={<CartPage />} />
-                <Route element={<RequireAccount />}>
-                    <Route path="/profile" element={<ProfilePage />} />
+                <Route element={<RequireAccount roles={["customer"]} editable />}>
+                    <Route path="/profile/*" element={<Suspense fallback={<p role="status" className="p-6 text-center">Đang tải tài khoản…</p>}><ProfilePage /></Suspense>} />
                 </Route>
 
                 {/* Seller Routes (Dashboard của Quân, Sản phẩm/Đơn hàng của Tài và Doanh thu của Nhật) */}

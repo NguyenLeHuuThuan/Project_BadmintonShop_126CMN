@@ -18,6 +18,11 @@ export async function readAuthSession() {
     }
 }
 
+export async function readAccount(path, params, signal) {
+    const { data } = await http.get("/auth/" + path, { params, signal, withXSRFToken: false });
+    return data.data;
+}
+
 export async function submitAuth(path, fields, method = "post") {
     const csrf = () => http.get(apiUrl.replace(/\/api$/, "") + "/sanctum/csrf-cookie", { withXSRFToken: false });
     const submit = () => http.request({ method, url: "/auth/" + path, data: fields });
