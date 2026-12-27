@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import React, { useRef, useState } from "react";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import {
     User,
     MapPin,
@@ -7,9 +7,9 @@ import {
     FileText,
     Star,
     LogOut,
-    LogIn,
 } from "lucide-react";
 import CustomerLayout from "../../layouts/Customer/CustomerLayout";
+import { logoutAccount } from "../../api/authApi";
 
 const MENU_ITEMS = [
     { key: "profile", label: "Hồ sơ cá nhân", icon: User, path: "/profile" },
@@ -20,13 +20,38 @@ const MENU_ITEMS = [
 ];
 
 export default function ProfilePage() {
+    const user = useOutletContext();
+    const navigate = useNavigate();
+    const logoutPending = useRef(false);
+    const [logoutBusy, setLogoutBusy] = useState(false);
+    const [logoutError, setLogoutError] = useState("");
     const [formData, setFormData] = useState({
-        fullName: "Nguyễn Văn Minh",
-        email: "minh.nguyen@gmail.com",
-        phone: "0909123456",
-        birthday: "1998-05-18",
-        gender: "male",
+        fullName: user.name,
+        email: user.email,
+        phone: user.phone ?? "",
+        birthday: "",
+        gender: "",
     });
+
+    const logout = async () => {
+        if (logoutPending.current) return;
+        logoutPending.current = true;
+        setLogoutBusy(true);
+        setLogoutError("");
+        try {
+            await logoutAccount();
+        } catch {
+            logoutPending.current = false;
+            setLogoutBusy(false);
+            setLogoutError("Không thể đăng xuất. Vui lòng thử lại.");
+            return;
+        }
+
+        navigate("/login", {
+            replace: true,
+            state: { signedOut: true, notice: { kind: "success", text: "Đăng xuất thành công" } },
+        });
+    };
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -35,8 +60,7 @@ export default function ProfilePage() {
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        // Tạm thời hiển thị dữ liệu đã nhập (sau này gọi API cập nhật profile ở đây)
-        console.log("Cập nhật thông tin:", formData);
+        // API cập nhật hồ sơ sẽ được nối tại đây.
         alert("Cập nhật thông tin thành công!");
     };
 
@@ -56,14 +80,6 @@ export default function ProfilePage() {
                         Tài khoản khách hàng
                     </h1>
                 </div>
-
-                <Link
-                    to="/login"
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-lg text-sm font-medium text-[#1B2B4B] hover:bg-gray-50 transition self-start sm:self-auto"
-                >
-                    <LogIn className="w-4 h-4" />
-                    Đăng nhập / Đăng ký
-                </Link>
             </div>
 
             {/* Bố cục chính: Sidebar trái + Nội dung phải */}
@@ -73,7 +89,7 @@ export default function ProfilePage() {
                     {/* Thông tin tóm tắt */}
                     <div className="flex items-center gap-3 pb-4 mb-3 border-b border-gray-100">
                         <div className="w-11 h-11 rounded-full bg-[#1B2B4B] text-white font-bold flex items-center justify-center shrink-0">
-                            NM
+                            {user.name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase()}
                         </div>
                         <div className="min-w-0">
                             <h2 className="font-bold text-sm text-[#1B2B4B] truncate">
@@ -108,12 +124,15 @@ export default function ProfilePage() {
                     <div className="mt-4 pt-3 border-t border-gray-100">
                         <button
                             type="button"
-                            onClick={() => alert("Đã đăng xuất!")}
-                            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 transition"
+                            onClick={logout}
+                            disabled={logoutBusy}
+                            aria-busy={logoutBusy}
+                            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 transition disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             <LogOut className="w-4 h-4 shrink-0" />
-                            Đăng xuất
+                            {logoutBusy ? "Đang đăng xuất…" : "Đăng xuất"}
                         </button>
+                        {logoutError && <p role="alert" className="px-3.5 text-xs text-red-600">{logoutError}</p>}
                     </div>
                 </aside>
 
