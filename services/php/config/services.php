@@ -21,5 +21,6 @@ return [
 
     'fastapi' => [
         'url' => env('FASTAPI_URL', 'http://fastapi:8000'),
+        'timeout' => (int) env('FASTAPI_TIMEOUT', 60),
     ],
 ];
