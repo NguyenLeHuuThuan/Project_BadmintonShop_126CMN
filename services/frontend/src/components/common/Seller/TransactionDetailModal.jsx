@@ -25,9 +25,17 @@ export default function TransactionDetailModal({ transaction, onClose }) {
   const providerMeta = PAYMENT_PROVIDER_META[transaction.provider] || {
     label: transaction.provider,
   };
-  const orderStatusMeta = ORDER_STATUS_META[transaction.order.order_status] || {
-    label: transaction.order.order_status,
+  const order = transaction.order || {};
+  const orderStatusMeta = ORDER_STATUS_META[order.order_status] || {
+    label: order.order_status || "—",
   };
+  const netReceived =
+    typeof transaction.net_received === "number"
+      ? transaction.net_received
+      : transaction.status === "succeeded" && order.order_status !== "cancelled"
+        ? transaction.amount
+        : 0;
+  const orderItems = Array.isArray(order.items) ? order.items : [];
 
   return (
     <div
@@ -69,7 +77,7 @@ export default function TransactionDetailModal({ transaction, onClose }) {
               Mã đơn hàng
             </dt>
             <dd className="font-seller-mono text-[13px] text-seller-secondary mt-0.5">
-              {transaction.order_code}
+              {transaction.order_code || "—"}
             </dd>
           </div>
 
@@ -91,7 +99,7 @@ export default function TransactionDetailModal({ transaction, onClose }) {
               Khách hàng
             </dt>
             <dd className="font-seller-headline font-semibold text-seller-on-surface mt-0.5">
-              {transaction.shipping_name}
+              {transaction.shipping_name || "—"}
             </dd>
           </div>
 
@@ -136,36 +144,74 @@ export default function TransactionDetailModal({ transaction, onClose }) {
               Đơn vị tiền tệ
             </dt>
             <dd className="font-seller-mono text-xs text-seller-on-surface mt-0.5">
-              {transaction.currency}
+              {transaction.currency || "VND"}
             </dd>
           </div>
         </dl>
+
+        {orderItems.length > 0 && (
+          <div className="rounded-lg border border-seller-outline-variant p-3.5 flex flex-col gap-2 text-xs">
+            <p className="font-seller-headline font-semibold text-seller-secondary">
+              Sản phẩm trong đơn ({orderItems.length})
+            </p>
+            <ul className="divide-y divide-seller-outline-variant">
+              {orderItems.map((item) => (
+                <li
+                  key={item.id}
+                  className="py-1.5 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="font-seller-headline font-semibold text-seller-on-surface truncate">
+                      {item.product_name}
+                    </p>
+                    {item.variant_name && (
+                      <p className="text-seller-on-surface-variant">
+                        {item.variant_name} × {item.quantity}
+                      </p>
+                    )}
+                  </div>
+                  <span className="font-seller-headline font-semibold tabular-nums whitespace-nowrap">
+                    {formatPrice(item.line_total)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className="rounded-lg bg-seller-surface-low border border-seller-outline-variant p-4 flex flex-col gap-2 text-sm">
           <div className="flex items-center justify-between text-seller-on-surface-variant">
             <span>Tạm tính đơn hàng</span>
             <span className="font-seller-headline font-semibold text-seller-on-surface tabular-nums">
-              {formatPrice(transaction.order.subtotal)}
+              {formatPrice(order.subtotal || 0)}
             </span>
           </div>
           <div className="flex items-center justify-between text-seller-on-surface-variant">
             <span>Phí vận chuyển</span>
             <span className="font-seller-headline font-semibold text-seller-on-surface tabular-nums">
-              {formatPrice(transaction.order.shipping_fee)}
+              {formatPrice(order.shipping_fee || 0)}
             </span>
           </div>
           <div className="flex items-center justify-between text-seller-on-surface-variant">
             <span>Giảm giá đơn hàng</span>
             <span className="font-seller-headline font-semibold text-seller-on-surface tabular-nums">
-              {formatPrice(transaction.order.discount_amount)}
+              {formatPrice(order.discount_amount || 0)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between pt-2 border-t border-seller-outline-variant">
+            <span className="font-seller-headline font-semibold text-seller-on-surface">
+              Giá trị giao dịch
+            </span>
+            <span className="font-seller-headline font-semibold text-seller-on-surface tabular-nums">
+              {formatPrice(transaction.amount)}
             </span>
           </div>
           <div className="flex items-center justify-between pt-2 border-t border-seller-outline-variant">
             <span className="font-seller-headline font-bold text-seller-secondary">
-              Số tiền giao dịch
+              Số tiền thực nhận
             </span>
             <span className="font-seller-headline font-bold text-base text-seller-primary tabular-nums">
-              {formatPrice(transaction.amount)}
+              {formatPrice(netReceived)}
             </span>
           </div>
         </div>

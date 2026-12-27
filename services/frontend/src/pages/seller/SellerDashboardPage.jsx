@@ -5,6 +5,7 @@ import {
   Package,
   Plus,
   ReceiptText,
+  RefreshCw,
   Star,
   Wallet,
   X,
@@ -34,15 +35,32 @@ function getOrderBadgeClass(status) {
       return "bg-seller-secondary-container text-seller-secondary";
     case "Hoàn thành":
       return "bg-seller-primary-container text-seller-on-primary-container";
+    case "Đã hủy":
+      return "bg-seller-error-container text-seller-on-error-container";
     default:
       return "bg-seller-surface-container text-seller-on-surface-variant";
   }
 }
 
+const EMPTY_KPIS = {
+  totalRevenue: 0,
+  revenueGrowth: "0% tháng này",
+  totalOrders: 0,
+  pendingConfirmCount: 0,
+  activeProcessingCount: 0,
+  activeProductsCount: 0,
+  totalProductsCount: 0,
+  lowStockCount: 0,
+  storeRating: 0,
+  totalReviewsCount: 0,
+};
+
 export default function SellerDashboardPage() {
   const [period, setPeriod] = useState("6m");
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
@@ -58,16 +76,33 @@ export default function SellerDashboardPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    sellerDashboardApi.getOverview(period).then((res) => {
-      if (!cancelled && res?.success) {
-        setOverview(res.data);
-        setLoading(false);
-      }
-    });
+    setErrorMsg("");
+
+    sellerDashboardApi
+      .getOverview(period)
+      .then((res) => {
+        if (!cancelled && res?.success) {
+          setOverview(res.data);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setErrorMsg(
+            err?.response?.data?.message ||
+              "Không thể tải dữ liệu Dashboard từ máy chủ."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
     return () => {
       cancelled = true;
     };
-  }, [period]);
+  }, [period, reloadTick]);
 
   useEffect(() => {
     if (!logoutModalOpen) return;
@@ -87,19 +122,9 @@ export default function SellerDashboardPage() {
     timersRef.current.push(timer);
   }, []);
 
-  const kpis = overview?.kpis || {
-    totalRevenue: 284500000,
-    revenueGrowth: "+14% tháng này",
-    totalOrders: 128,
-    pendingConfirmCount: 1,
-    activeProcessingCount: 3,
-    activeProductsCount: 5,
-    totalProductsCount: 6,
-    lowStockCount: 3,
-    storeRating: 4.8,
-    totalReviewsCount: 92,
-  };
+  void pushToast;
 
+  const kpis = overview?.kpis || EMPTY_KPIS;
   const monthlySeries = overview?.monthlySeries || [];
   const recentOrders = overview?.recentOrders || [];
   const lowStockProducts = overview?.lowStockProducts || [];
@@ -140,6 +165,20 @@ export default function SellerDashboardPage() {
             ))}
           </select>
 
+          <button
+            type="button"
+            onClick={() => setReloadTick((n) => n + 1)}
+            disabled={loading}
+            aria-label="Làm mới dữ liệu"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-seller-outline-variant bg-seller-surface text-seller-on-surface hover:border-seller-primary font-seller-headline font-semibold text-xs disabled:opacity-50 transition-colors duration-150"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            <span className="hidden sm:inline">Làm mới</span>
+          </button>
+
           <Link
             to="/seller/products?view=create"
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-seller-primary hover:bg-seller-primary-hover text-white font-seller-headline font-semibold text-xs transition-colors duration-150"
@@ -150,7 +189,23 @@ export default function SellerDashboardPage() {
         </div>
       </div>
 
-      {/* 5 KPI Cards (theo đúng Stitch SellerDashboard.html) */}
+      {errorMsg && (
+        <div
+          role="alert"
+          className="rounded-lg bg-seller-error-container border border-seller-error/30 p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-seller-on-error-container"
+        >
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((n) => n + 1)}
+            className="px-3 py-1.5 rounded bg-seller-surface border border-seller-outline-variant font-seller-headline font-semibold text-xs text-seller-on-surface hover:border-seller-primary"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {/* 5 KPI Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="rounded-lg bg-seller-surface border border-seller-outline-variant p-4 flex flex-col gap-2">
           <div className="flex items-center justify-between">
@@ -301,9 +356,18 @@ export default function SellerDashboardPage() {
                       Đang tải dữ liệu đơn hàng...
                     </td>
                   </tr>
+                ) : recentOrders.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="py-8 text-center text-xs text-seller-on-surface-variant"
+                    >
+                      Chưa có đơn hàng nào trong hệ thống.
+                    </td>
+                  </tr>
                 ) : (
                   recentOrders.map((order) => (
-                    <tr key={order.id}>
+                    <tr key={order.order_id || order.id}>
                       <td className="py-3 pr-3 font-seller-mono text-[13px] text-seller-primary whitespace-nowrap">
                         {order.id}
                       </td>
@@ -418,45 +482,46 @@ export default function SellerDashboardPage() {
               </Link>
             </div>
 
-            <div className="flex flex-col gap-3">
-              {topSellingProducts.map((product) => (
-                <div
-                  key={product.id}
-                  className="flex items-center gap-3"
-                >
-                  <img
-                    src={product.image}
-                    alt={product.name}
-                    onError={(e) => {
-                      e.currentTarget.src = FALLBACK_PRODUCT_IMG;
-                    }}
-                    className="w-11 h-11 rounded object-cover border border-seller-outline-variant shrink-0 bg-seller-surface-container"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p className="font-seller-headline font-semibold text-sm text-seller-on-surface truncate">
-                      {product.name}
-                    </p>
-                    <p className="font-seller-body text-xs text-seller-on-surface-variant tabular-nums">
-                      Đã bán: {product.sold} • Tồn: {product.stock}
-                    </p>
+            {topSellingProducts.length === 0 ? (
+              <p className="font-seller-body text-sm text-seller-on-surface-variant py-2">
+                Chưa có dữ liệu sản phẩm bán chạy.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {topSellingProducts.map((product) => (
+                  <div key={product.id} className="flex items-center gap-3">
+                    <img
+                      src={product.image || FALLBACK_PRODUCT_IMG}
+                      alt={product.name}
+                      onError={(e) => {
+                        e.currentTarget.src = FALLBACK_PRODUCT_IMG;
+                      }}
+                      className="w-11 h-11 rounded object-cover border border-seller-outline-variant shrink-0 bg-seller-surface-container"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-seller-headline font-semibold text-sm text-seller-on-surface truncate">
+                        {product.name}
+                      </p>
+                      <p className="font-seller-body text-xs text-seller-on-surface-variant tabular-nums">
+                        Đã bán: {product.sold} • Tồn: {product.stock}
+                      </p>
+                    </div>
+                    <span className="font-seller-headline font-semibold text-xs text-seller-primary tabular-nums whitespace-nowrap">
+                      {formatPrice(product.promo_price || product.price)}
+                    </span>
                   </div>
-                  <span className="font-seller-headline font-semibold text-xs text-seller-primary tabular-nums whitespace-nowrap">
-                    {formatPrice(product.promo_price || product.price)}
-                  </span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </section>
 
-      {/* Modal xem chi tiết đơn hàng (tái sử dụng component từ nhánh Tài) */}
       <OrderDetailModal
         order={selectedOrder}
         onClose={() => setSelectedOrder(null)}
       />
 
-      {/* Modal xác nhận đăng xuất (theo Stitch SellerDashboard.html) */}
       {logoutModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-seller-secondary/50 p-4"
