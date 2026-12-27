@@ -52,7 +52,7 @@ export default function ProfilePage() {
         localStorage.removeItem("auth_token");
         navigate("/login", {
             replace: true,
-            state: { notice: { kind: "success", text: "Đăng xuất thành công" } },
+            state: { signedOut: true, notice: { kind: "success", text: "Đăng xuất thành công" } },
         });
     };
 

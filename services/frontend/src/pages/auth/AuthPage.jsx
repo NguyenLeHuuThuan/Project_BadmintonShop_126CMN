@@ -31,11 +31,14 @@ const COPY = {
 
 const primaryButton = "w-full min-h-11 rounded-lg px-4 py-2.5 bg-auth-primary text-white hover:bg-auth-primary-hover disabled:opacity-60 disabled:cursor-not-allowed font-auth-headline font-bold text-sm transition-colors";
 const textLink = "text-auth-primary font-auth-headline font-semibold hover:underline underline-offset-4 disabled:no-underline disabled:opacity-65";
+const credentialError = "Email/tên đăng nhập hoặc mật khẩu không chính xác.";
 
-function Field({ name, label, type = "text", value, onChange, error, hint, ...attributes }) {
+function Field({ name, label, type = "text", value, onChange, error, hint, suppressAutofill, hideErrorText, ...attributes }) {
     const [visible, setVisible] = useState(false);
+    const [hasFocused, setHasFocused] = useState(false);
     const password = type === "password";
     const otp = name === "code";
+    const enableEntry = suppressAutofill ? () => setHasFocused(true) : undefined;
 
     return (
         <div>
@@ -49,8 +52,11 @@ function Field({ name, label, type = "text", value, onChange, error, hint, ...at
                     type={password && visible ? "text" : type}
                     value={value ?? ""}
                     onChange={onChange}
+                    readOnly={suppressAutofill && !hasFocused}
+                    onPointerDown={enableEntry}
+                    onFocus={enableEntry}
                     aria-invalid={error ? true : undefined}
-                    aria-describedby={error ? name + "-error" : hint ? name + "-hint" : undefined}
+                    aria-describedby={error ? (hideErrorText ? "auth-banner" : name + "-error") : hint ? name + "-hint" : undefined}
                     className={`w-full min-h-11 rounded-lg border bg-white px-3.5 py-2.5 text-sm placeholder:text-auth-muted focus-visible:outline-2 focus-visible:outline-auth-primary focus-visible:outline-offset-1
                         ${error ? "border-auth-inline-error" : "border-auth-border"}
                         ${password ? "pr-12" : ""}
@@ -64,7 +70,7 @@ function Field({ name, label, type = "text", value, onChange, error, hint, ...at
                     </button>
                 )}
             </div>
-            {error && <p id={name + "-error"} className="mt-1 text-xs text-auth-inline-error">{error}</p>}
+            {error && !hideErrorText && <p id={name + "-error"} className="mt-1 text-xs text-auth-inline-error">{error}</p>}
             {!error && hint && <p id={name + "-hint"} className="mt-1 text-xs text-auth-muted">{hint}</p>}
         </div>
     );
@@ -126,12 +132,13 @@ export default function AuthPage({ mode }) {
     const navigate = useNavigate();
     const params = new URLSearchParams(location.search);
     const intended = params.get("intended") || location.state?.intended;
+    const signedOut = mode === "login" && location.state?.signedOut === true;
     const mailFailed = mode === "verify-social" && params.get("mail") === "retry";
     const notice = location.state?.notice;
     const otp = OTP[mode];
     const sessionKey = otp?.key ?? (mode === "reset-password" ? "reset" : null);
     const [fields, setFields] = useState(() => ({
-        identifier: mode === "login" ? location.state?.email ?? "" : "",
+        identifier: mode === "login" && !signedOut ? location.state?.email ?? "" : "",
         email: mode === "forgot-password" ? location.state?.email ?? "" : "",
     }));
     const [errors, setErrors] = useState({});
@@ -307,7 +314,7 @@ export default function AuthPage({ mode }) {
                 <p className="mt-2 text-sm leading-relaxed text-auth-muted">{COPY[mode][1]}</p>
                 {otp && challenge?.email && <p className="mt-1 break-all text-sm font-semibold font-auth-headline">{challenge.email}</p>}
             </div>
-            {banner && <AuthAlert kind={banner.kind}>{banner.text}</AuthAlert>}
+            {banner && <div id="auth-banner"><AuthAlert kind={banner.kind}>{banner.text}</AuthAlert></div>}
             {checking ? (
                 <p role="status" className="text-sm text-auth-muted">Đang tải phiên xác thực…</p>
             ) : missingChallenge ? (
@@ -315,12 +322,15 @@ export default function AuthPage({ mode }) {
                     {back === "/login" ? "Quay lại đăng nhập" : "Yêu cầu mã mới"}
                 </Link>
             ) : (
-                <form onSubmit={submit} noValidate aria-busy={Boolean(busy)} className="flex flex-col gap-4">
+                <form onSubmit={submit} autoComplete={signedOut ? "off" : undefined} noValidate aria-busy={Boolean(busy)} className="flex flex-col gap-4">
                     <fieldset disabled={Boolean(busy)} className="min-w-0 flex flex-col gap-4">
                         {mode === "login" && (
                             <>
-                                {field("identifier", "Email hoặc tên đăng nhập", { autoComplete: "username", placeholder: "Nhập email hoặc tên đăng nhập" })}
-                                {field("password", "Mật khẩu", { type: "password", autoComplete: "current-password", placeholder: "Nhập mật khẩu" })}
+                                {field("identifier", "Email hoặc tên đăng nhập", { suppressAutofill: signedOut,
+                                    hideErrorText: errors.identifier?.[0] === credentialError && banner?.text === credentialError,
+                                    autoComplete: signedOut ? "off" : "username", placeholder: "Nhập email hoặc tên đăng nhập" })}
+                                {field("password", "Mật khẩu", { suppressAutofill: signedOut, type: "password",
+                                    autoComplete: signedOut ? "off" : "current-password", placeholder: "Nhập mật khẩu" })}
                                 <div className="flex flex-wrap justify-between items-center gap-2 text-sm">
                                     <label className="flex items-center gap-2">
                                         <input type="checkbox" name="remember" checked={Boolean(fields.remember)} onChange={change} className="size-4 accent-auth-primary" />
