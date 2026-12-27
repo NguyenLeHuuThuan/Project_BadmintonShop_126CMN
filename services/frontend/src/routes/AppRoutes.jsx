@@ -8,6 +8,7 @@ import SellerDashboardPage from "../pages/seller/SellerDashboardPage";
 import SellerProductsPage from "../pages/seller/SellerProductsPage";
 import SellerOrdersPage from "../pages/seller/SellerOrdersPage";
 import SellerRevenuePage from "../pages/seller/SellerRevenuePage";
+import SellerProfilePage from "../pages/seller/SellerProfilePage";
 import SellerLayout from "../layouts/Seller/SellerLayout";
 
 import SellerStorePage from "../pages/seller/SellerStorePage";
@@ -78,12 +79,7 @@ function SellerFinanceRoute() {
             />
         );
     }
-    return (
-        <SellerModulePlaceholder
-            title="Hồ sơ & Đổi mật khẩu"
-            owner="Thành viên nhóm"
-        />
-    );
+    return <SellerProfilePage />;
 }
 
 export default function AppRoutes() {
@@ -108,7 +104,7 @@ export default function AppRoutes() {
                 </Route>
 
                 {/* Seller Routes (Dashboard của Quân, Sản phẩm/Đơn hàng của Tài và Doanh thu của Nhật) */}
-                <Route element={<RequireAccount roles={["seller", "admin"]} />}>
+                <Route element={<RequireAccount roles={["seller", "admin"]} editable />}>
                     <Route path="/seller" element={<Navigate to="/seller/dashboard" replace />} />
                     <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
                     <Route path="/seller/products" element={<SellerProductsPage />} />

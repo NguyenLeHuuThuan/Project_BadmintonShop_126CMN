@@ -1,4 +1,4 @@
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, CircleAlert } from "lucide-react";
 
 export default function SellerToast({ toasts = [] }) {
   if (toasts.length === 0) return null;
@@ -11,12 +11,10 @@ export default function SellerToast({ toasts = [] }) {
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className="px-4 py-2.5 rounded-lg bg-seller-secondary text-white font-seller-headline text-xs font-semibold shadow-md flex items-center gap-2"
+          className={`max-w-[calc(100vw-3rem)] px-4 py-2.5 rounded-lg text-white font-seller-headline text-xs font-semibold shadow-md flex items-center gap-2 ${toast.error ? "bg-seller-error" : "bg-seller-secondary"}`}
         >
-          <CheckCircle2
-            className="w-4 h-4 text-seller-primary-container shrink-0"
-            aria-hidden="true"
-          />
+          {toast.error ? <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
+            : <CheckCircle2 className="size-4 shrink-0 text-seller-primary-container" aria-hidden="true" />}
           <span>{toast.message}</span>
         </div>
       ))}

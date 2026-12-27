@@ -95,7 +95,6 @@ class SellerStoreController extends Controller
 
         $validated = $request->validate([
             'name'    => 'required|string|max:255',
-            'email'   => 'required|email|max:255|unique:users,email,' . $seller->id,
             'phone'   => 'nullable|string|max:20',
             'address' => 'nullable|string',
             'status'  => 'required|in:active,inactive',
@@ -105,7 +104,6 @@ class SellerStoreController extends Controller
             ->where('id', $seller->id)
             ->update([
                 'name'       => $validated['name'],
-                'email'      => $validated['email'],
                 'phone'      => $validated['phone'] ?? null,
                 'address'    => $validated['address'] ?? null,
                 'status'     => $validated['status'],
