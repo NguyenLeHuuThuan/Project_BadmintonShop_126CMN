@@ -44,7 +44,6 @@ DROP TABLE IF EXISTS `cache_locks`;
 DROP TABLE IF EXISTS `cache`;
 DROP TABLE IF EXISTS `sessions`;
 DROP TABLE IF EXISTS `password_reset_tokens`;
-DROP TABLE IF EXISTS `customer_addresses`;
 DROP TABLE IF EXISTS `users`;
 
 CREATE TABLE `users` (
@@ -53,8 +52,6 @@ CREATE TABLE `users` (
     `username` VARCHAR(100) NULL,
     `email` VARCHAR(255) NOT NULL,
     `phone` VARCHAR(20) NULL,
-    `birthday` DATE NULL,
-    `gender` VARCHAR(10) NULL,
     `address` TEXT NULL,
     `avatar` VARCHAR(500) NULL,
     `role` ENUM('admin', 'seller', 'customer') NOT NULL DEFAULT 'customer',
@@ -71,23 +68,6 @@ CREATE TABLE `users` (
     UNIQUE KEY `users_email_unique` (`email`),
     UNIQUE KEY `users_username_unique` (`username`),
     KEY `users_role_status_index` (`role`, `status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE `customer_addresses` (
-    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    `user_id` BIGINT UNSIGNED NOT NULL,
-    `recipient_name` VARCHAR(100) NOT NULL,
-    `phone` VARCHAR(20) NOT NULL,
-    `province` VARCHAR(100) NOT NULL,
-    `district` VARCHAR(100) NOT NULL,
-    `ward` VARCHAR(100) NOT NULL,
-    `street` VARCHAR(255) NOT NULL,
-    `is_default` TINYINT(1) NOT NULL DEFAULT 0,
-    `created_at` TIMESTAMP NULL,
-    `updated_at` TIMESTAMP NULL,
-    PRIMARY KEY (`id`),
-    CONSTRAINT `customer_addresses_user_id_foreign`
-        FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `social_accounts` (
@@ -340,10 +320,6 @@ CREATE TABLE `orders` (
     `payment_method` ENUM('cod', 'stripe') NOT NULL DEFAULT 'cod',
     `payment_status` ENUM('unpaid', 'paid', 'failed', 'refunded') NOT NULL DEFAULT 'unpaid',
     `order_status` ENUM('pending', 'confirmed', 'shipping', 'delivered', 'cancelled') NOT NULL DEFAULT 'pending',
-    `tracking_code` VARCHAR(100) NULL,
-    `delivered_at` TIMESTAMP NULL,
-    `cancelled_at` TIMESTAMP NULL,
-    `cancellation_reason` VARCHAR(150) NULL,
     `created_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),

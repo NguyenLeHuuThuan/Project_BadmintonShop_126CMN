@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\Api\HomeController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -9,7 +8,7 @@ Route::get('/health', function () {
     try {
         DB::select('SELECT 1');
         $dbStatus = 'connected';
-    } catch (Throwable) {
+    } catch (\Throwable) {
         $dbStatus = 'disconnected';
     }
 
@@ -22,19 +21,8 @@ Route::get('/health', function () {
     ]);
 });
 
-// Customer Home Page APIs (public storefront)
-Route::prefix('home')->group(function () {
-    Route::get('/', [HomeController::class, 'index']);
-    Route::get('/featured-products', [HomeController::class, 'featuredProducts']);
-    Route::get('/products', [HomeController::class, 'products']);
-    Route::get('/categories', [HomeController::class, 'categories']);
-});
-
-// Seller routes
-require __DIR__ . '/SellerApi.php';
-
-
 // TODO: Các thành viên tự tạo nhánh và bổ sung routes theo module:
+// - Auth (login username/password, register + Mailtrap OTP, Google/Facebook Social Login)
 // - Admin (CRUD users, categories, brands, thống kê hệ thống)
 // - Seller (quản lý sản phẩm, biến thể, đơn hàng của cửa hàng)
 // - Customer (sản phẩm, giỏ hàng, đặt hàng, thanh toán Stripe/COD, đánh giá)

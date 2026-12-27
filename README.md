@@ -50,9 +50,9 @@ Dự án gốc (Base / nhánh `main`) xây dựng website thương mại điện
 ├── compose.yaml                  # Docker Compose chung: php, frontend, fastapi, mysql, redis
 ├── .env.example                  # Biến môi trường chung cho Docker Compose (cổng, thông tin DB)
 ├── AGENTS.md                     # Tóm tắt quy ước repo cho nhóm
-├── DATABASE_GUIDE.md             # Hướng dẫn kết nối MySQL Workbench & đồng bộ DB nhóm
 ├── database/
 │   └── badminton_shop.sql        # Mẫu file MySQL chung (schema + dữ liệu mẫu đồ cầu lông)
+├── docs/                         # Tài liệu nhóm: sơ đồ ERD (docs/erd/), Postman (docs/postman/)
 └── services/
     ├── php/                      # === BACKEND LARAVEL ===
     │   ├── app/
@@ -123,7 +123,7 @@ Schema chuẩn của cả nhóm nằm tại `database/badminton_shop.sql` và đ
 | **Thanh toán** | `payments` | Giao dịch **Stripe** (`stripe_session_id`, `stripe_payment_intent_id`, webhook `payload`) và **COD**. |
 | **Đánh giá & Chatbot** | `reviews`, `chat_sessions`, `chat_messages` | Đánh giá sản phẩm và lịch sử trò chuyện với Chatbot trợ lý. |
 
-> **Quy tắc sửa & đồng bộ DB**: Xem hướng dẫn chi tiết về quy trình tạo Migration, đồng bộ nhóm sau khi `git pull` và kết nối MySQL Workbench tại **[DATABASE_GUIDE.md](./DATABASE_GUIDE.md)**.
+> **Quy tắc sửa DB**: Khi cần thêm bảng/cột, tạo **Laravel Migration mới** và cập nhật đồng bộ `database/badminton_shop.sql` rồi thông báo cho nhóm trước khi merge vào `main`.
 
 ---
 
@@ -159,11 +159,8 @@ Copy-Item services/fastapi/.env.example services/fastapi/.env
 > Phù hợp cho **mọi máy** — chỉ cần cài **Docker Desktop** (Docker Compose v2), **không cần cài PHP, Composer, NodeJS hay Python trên máy thật**.
 
 ```sh
-# 1a. Nếu máy ĐÃ CÓ MySQL (MySQL Workbench / XAMPP / Laragon): chỉ chạy 4 service (php, frontend, fastapi, redis)
+# 1. Build và khởi động toàn bộ 5 service (php, frontend, fastapi, mysql, redis)
 docker compose up -d --build
-
-# 1b. Nếu máy CHƯA CÓ MySQL: chạy cả 5 service (kèm container mysql ở cổng 3307)
-docker compose --profile docker-mysql up -d --build
 
 # 2. Tạo APP_KEY cho Laravel (chỉ chạy 1 lần đầu khi APP_KEY đang trống)
 docker compose exec php php artisan key:generate
@@ -283,52 +280,3 @@ Nếu không dùng `php artisan migrate --seed`, bạn có thể nạp trực ti
    Ví dụ: `feat/thuan-auth-social-login`, `feat/nam-stripe-payment`, `feat/linh-seller-products`, `feat/minh-chatbot-rag`.
 3. **Không commit** các file/thư mục nhạy cảm hoặc sinh tự động: `.env`, `vendor/`, `node_modules/`, `.venv/`, `dist/`.
 4. Khi xong tính năng, mở **Pull Request (PR)** vào `main`, mô tả rõ API/UI đã làm và cách test để thành viên khác review trước khi merge.
-
-## 8. Xác thực tài khoản
-
-Giao diện React mở tại `http://localhost:5173/login`. Các API xác thực nằm dưới `/api/auth` và dùng cookie session Laravel. Trong Docker Compose, đặt cấu hình bên dưới trong `services/php/.env` và giữ cùng hostname `localhost` cho frontend và backend.
-
-```dotenv
-APP_URL=http://localhost:8000
-FRONTEND_URL=http://localhost:5173
-
-SESSION_DRIVER=database
-SESSION_LIFETIME=120
-SESSION_ENCRYPT=true
-SESSION_PATH=/
-SESSION_DOMAIN=null
-SESSION_SECURE_COOKIE=false
-SESSION_HTTP_ONLY=true
-SESSION_SAME_SITE=lax
-SANCTUM_STATEFUL_DOMAINS=localhost:5173
-CACHE_STORE=database
-
-MAIL_MAILER=smtp
-MAIL_SCHEME=null
-MAIL_HOST=sandbox.smtp.mailtrap.io
-MAIL_PORT=2525
-MAIL_USERNAME=
-MAIL_PASSWORD=
-MAIL_FROM_ADDRESS="no-reply@badmintonshop.local"
-MAIL_FROM_NAME="BadmintonShop"
-
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-GOOGLE_REDIRECT_URI=http://localhost:8000/auth/google/callback
-
-FACEBOOK_CLIENT_ID=
-FACEBOOK_CLIENT_SECRET=
-FACEBOOK_REDIRECT_URI=http://localhost:8000/auth/facebook/callback
-```
-
-Lấy tài khoản SMTP trong **Mailtrap → Email Testing → Sandbox → SMTP Settings**. Nếu nhà cung cấp OAuth chưa xác nhận được quyền sở hữu email hiện tại, ứng dụng sẽ gửi một OTP trước khi tạo hoặc liên kết tài khoản. Khi triển khai HTTPS, bật `SESSION_SECURE_COOKIE=true`. Nếu SPA và API dùng hai subdomain, đặt `SESSION_DOMAIN` theo miền cha dùng chung và cập nhật `FRONTEND_URL`, `SANCTUM_STATEFUL_DOMAINS` và CORS tương ứng.
-
-Cấu hình frontend dùng `VITE_API_URL=http://localhost:8000/api`. Sau khi đổi biến môi trường Laravel, chạy `docker compose exec php php artisan config:clear` từ thư mục gốc. Auth sử dụng các bảng hiện có, nên cơ sở dữ liệu đã migrate đầy đủ có thể dùng ngay.
-
-### Cấu hình đăng nhập Google và Facebook
-
-**Google.** Mở dự án trong **Google Cloud Console → Google Auth Platform**. Điền thông tin ứng dụng ở **Branding**, chọn nhóm người dùng trong **Audience** và thêm tài khoản kiểm thử nếu cấu hình yêu cầu. Trong **Clients → Create client**, chọn **Web application**. Thêm `http://localhost:8000/auth/google/callback` vào **Authorized redirect URIs**. Lưu **Client ID** và **Client secret** vào hai biến `GOOGLE_CLIENT_*` trong `services/php/.env`. [Hướng dẫn Google](https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred)
-
-**Facebook.** Trong **Meta for Developers → My Apps → Create App**, chọn trường hợp sử dụng **Authenticate and request data from users with Facebook Login**. Vào **Use cases → Customize → Settings** của Facebook Login, bật **Client OAuth Login** và **Web OAuth Login**. URI local là `http://localhost:8000/auth/facebook/callback`. Dùng **Development mode** và một tài khoản có vai trò trong app. Dashboard có thể báo đã cho phép `http://localhost` trong chế độ này. Nếu hiển thị ô **Valid OAuth Redirect URIs** cho localhost, điền nguyên URI trên. Vào **App settings → Basic** lấy **App ID** và **App Secret** cho hai biến `FACEBOOK_CLIENT_*`. Kiểm tra quyền `email` ở phần **Permissions and features**. [Luồng Facebook Login](https://developers.facebook.com/documentation/facebook-login/guides/advanced/manual-flow), [Chế độ kiểm thử Meta](https://developers.facebook.com/docs/apps/managing-development-cycle)
-
-Lưu `services/php/.env`, chạy `docker compose exec -T php php artisan config:clear`, rồi thử tại `http://localhost:5173/login`. Khi kiểm thử với Mailtrap Sandbox, mở hộp thư sandbox để lấy OTP nếu ứng dụng yêu cầu xác nhận email.

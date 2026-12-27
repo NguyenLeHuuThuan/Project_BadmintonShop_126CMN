@@ -13,17 +13,14 @@ class VerificationCodeMail extends Mailable
     use Queueable, SerializesModels;
 
     public function __construct(
-        #[\SensitiveParameter] public readonly string $code,
+        public readonly string $code,
         public readonly string $username,
-        public readonly string $purpose = 'registration',
     ) {}
 
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: $this->purpose === 'recovery'
-                ? '[BadmintonShop] Mã đặt lại mật khẩu'
-                : '[BadmintonShop] Mã xác thực email',
+            subject: '[Badminton Shop] Mã xác thực tài khoản',
         );
     }
 
