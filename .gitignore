@@ -43,3 +43,6 @@ venv/
 # Logs
 *.log
 
+# Personal notes
+MY_FEATURES_LOG.md
+

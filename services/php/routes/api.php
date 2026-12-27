@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\HomeController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,14 @@ Route::get('/health', function () {
             'database' => $dbStatus,
         ],
     ]);
+});
+
+// Customer Home Page APIs (public storefront)
+Route::prefix('home')->group(function () {
+    Route::get('/', [HomeController::class, 'index']);
+    Route::get('/featured-products', [HomeController::class, 'featuredProducts']);
+    Route::get('/products', [HomeController::class, 'products']);
+    Route::get('/categories', [HomeController::class, 'categories']);
 });
 
 // Seller routes
