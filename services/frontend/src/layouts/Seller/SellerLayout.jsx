@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { logoutAccount } from "../../api/authApi";
 import SellerHeader from "../../components/common/Seller/SellerHeader";
 import SellerSidebar from "../../components/common/Seller/SellerSidebar";
@@ -16,6 +16,7 @@ export default function SellerLayout({
   const [logoutError, setLogoutError] = useState("");
   const [logoutBusy, setLogoutBusy] = useState(false);
   const navigate = useNavigate();
+  const { user } = useOutletContext() ?? {};
 
   const logout = async () => {
     if (logoutBusy) return;
@@ -45,6 +46,7 @@ export default function SellerLayout({
       <div className="flex-1 flex flex-col min-w-0">
         <SellerHeader
           breadcrumb={breadcrumb}
+          user={user}
           onOpenMobile={() => setMobileOpen(true)}
         />
 

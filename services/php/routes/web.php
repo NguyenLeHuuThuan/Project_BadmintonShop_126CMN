@@ -8,6 +8,7 @@ use App\Http\Controllers\Customer\OrderController;
 use App\Http\Controllers\Customer\ReviewController;
 use App\Http\Controllers\ForgotPasswordController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Seller\EmailController as SellerEmailController;
 use App\Http\Controllers\SocialAuthController;
 use Illuminate\Support\Facades\Route;
 
@@ -30,6 +31,11 @@ Route::prefix('api/auth')->group(function () {
         Route::post('/profile/password', [ProfileController::class, 'changePassword'])->block();
         Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar'])->block();
         Route::delete('/profile/avatar', [ProfileController::class, 'destroyAvatar'])->block();
+    });
+    Route::prefix('seller/profile/email')->middleware(['auth:web', 'auth.session', 'role:seller'])->group(function () {
+        Route::post('/', [SellerEmailController::class, 'send'])->block();
+        Route::post('/resend', [SellerEmailController::class, 'resend'])->block();
+        Route::post('/verify', [SellerEmailController::class, 'verify'])->block();
     });
     Route::middleware(['auth:web', 'auth.session', 'role:customer'])->group(function () {
         Route::post('/profile/email', [EmailController::class, 'send'])->block();
