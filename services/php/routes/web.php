@@ -1,6 +1,11 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\Customer\AddressController;
+use App\Http\Controllers\Customer\CartController;
+use App\Http\Controllers\Customer\EmailController;
+use App\Http\Controllers\Customer\OrderController;
+use App\Http\Controllers\Customer\ReviewController;
 use App\Http\Controllers\ForgotPasswordController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SocialAuthController;
@@ -25,6 +30,25 @@ Route::prefix('api/auth')->group(function () {
         Route::post('/profile/password', [ProfileController::class, 'changePassword'])->block();
         Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar'])->block();
         Route::delete('/profile/avatar', [ProfileController::class, 'destroyAvatar'])->block();
+    });
+    Route::middleware(['auth:web', 'auth.session', 'role:customer'])->group(function () {
+        Route::post('/profile/email', [EmailController::class, 'send'])->block();
+        Route::post('/profile/email/verify', [EmailController::class, 'verify'])->block();
+        Route::get('/addresses', [AddressController::class, 'index']);
+        Route::post('/addresses', [AddressController::class, 'save'])->block();
+        Route::patch('/addresses/{address}', [AddressController::class, 'save'])->whereNumber('address')->block();
+        Route::patch('/addresses/{address}/default', [AddressController::class, 'makeDefault'])->whereNumber('address')->block();
+        Route::delete('/addresses/{address}', [AddressController::class, 'destroy'])->whereNumber('address')->block();
+        Route::get('/orders', [OrderController::class, 'index']);
+        Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->whereNumber('order')->block();
+        Route::post('/orders/{order}/reorder', [CartController::class, 'reorder'])->whereNumber('order')->block();
+        Route::get('/cart', [CartController::class, 'index']);
+        Route::patch('/cart/{item}', [CartController::class, 'update'])->whereNumber('item')->block();
+        Route::delete('/cart/{item}', [CartController::class, 'destroy'])->whereNumber('item')->block();
+        Route::get('/reviews', [ReviewController::class, 'index']);
+        Route::post('/orders/{order}/reviews/{product}', [ReviewController::class, 'store'])->whereNumber(['order', 'product'])->block();
+        Route::patch('/reviews/{review}', [ReviewController::class, 'update'])->whereNumber('review')->block();
+        Route::delete('/reviews/{review}', [ReviewController::class, 'destroy'])->whereNumber('review')->block();
     });
     Route::post('/login', [AuthController::class, 'login'])->block();
     Route::post('/logout', [AuthController::class, 'logout'])->block();

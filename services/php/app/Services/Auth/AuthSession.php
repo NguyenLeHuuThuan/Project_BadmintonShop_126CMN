@@ -10,7 +10,7 @@ class AuthSession
 {
     public static function signedIn(Request $request, User $user): string
     {
-        $request->session()->forget(['auth.verification', 'auth.recovery', 'auth.reset', 'auth.social']);
+        $request->session()->forget(['auth.verification', 'auth.recovery', 'auth.reset', 'auth.social', 'auth.profile_email']);
         $request->session()->regenerate();
 
         if ($user->password !== null) {

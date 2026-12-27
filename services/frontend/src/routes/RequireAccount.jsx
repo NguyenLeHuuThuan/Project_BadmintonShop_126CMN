@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { readAuthSession } from "../api/authApi";
 
+const profileFields = ["name", "email", "phone", "birthday", "gender", "avatar"];
+const editableFields = user => Object.fromEntries(profileFields.filter(field => Object.hasOwn(user, field)).map(field => [field, user[field]]));
+
 export default function RequireAccount({ roles, forbidden, editable = false }) {
     const { pathname, search, hash } = useLocation();
     const intended = pathname + search + hash;
@@ -13,8 +16,7 @@ export default function RequireAccount({ roles, forbidden, editable = false }) {
         revision.current++;
         setSession(current => {
             if (current?.user?.id !== profile.id) return current;
-            const { name, phone, avatar } = profile;
-            return { ...current, user: { ...current.user, name, phone, avatar } };
+            return { ...current, user: { ...current.user, ...editableFields(profile) } };
         });
     }
 
@@ -29,7 +31,7 @@ export default function RequireAccount({ roles, forbidden, editable = false }) {
                 if (current && sequence === latest) {
                     setSession(previous => result.user && revision.current !== expectedRevision
                         && previous?.user?.id === result.user.id
-                        ? { ...result, user: { ...result.user, name: previous.user.name, phone: previous.user.phone, avatar: previous.user.avatar } }
+                        ? { ...result, user: { ...result.user, ...editableFields(previous.user) } }
                         : result);
                     setFailed(false);
                 }
