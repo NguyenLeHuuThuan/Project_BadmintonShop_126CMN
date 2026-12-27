@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   LayoutGrid,
   Users,
@@ -7,55 +7,98 @@ import {
   UserPlus,
   Building2,
   Package,
+  Layers,
   FileText,
+  CreditCard,
   MessageSquare,
-  BarChart3,
   ArrowLeft,
   Menu,
   X,
-} from 'lucide-react';
+} from "lucide-react";
 
 const NAV_SECTIONS = [
   {
-    title: 'TỔNG QUAN',
-    items: [{ key: 'dashboard', label: 'Dashboard', icon: LayoutGrid, to: '/admin/customers' }],
+    title: "TỔNG QUAN",
+    items: [
+      { key: "dashboard", label: "Dashboard", icon: LayoutGrid, to: "/admin/customers" },
+    ],
   },
   {
-    title: 'QUẢN LÝ TÀI KHOẢN',
+    title: "QUẢN LÝ TÀI KHOẢN",
     items: [
-      { key: 'customers', label: 'Quản lý khách hàng', icon: Users, to: '/admin/customers?tab=customers' },
-      { key: 'sellers', label: 'Quản lý người bán', icon: Store, to: '/admin/customers?tab=sellers' },
       {
-        key: 'requests',
-        label: 'Duyệt đăng ký',
+        key: "customers",
+        label: "Quản lý khách hàng",
+        icon: Users,
+        to: "/admin/customers?tab=customers",
+      },
+      {
+        key: "sellers",
+        label: "Quản lý người bán",
+        icon: Store,
+        to: "/admin/customers?tab=sellers",
+      },
+      {
+        key: "requests",
+        label: "Duyệt đăng ký",
         icon: UserPlus,
-        to: '/admin/customers?tab=requests',
+        to: "/admin/customers?tab=requests",
         showPendingBadge: true,
       },
     ],
   },
   {
-    title: 'QUẢN LÝ KINH DOANH',
+    title: "QUẢN LÝ KINH DOANH",
     items: [
-      { key: 'stores', label: 'Quản lý cửa hàng', icon: Building2, to: '/admin/customers?tab=stores' },
-      { key: 'products', label: 'Quản lý sản phẩm', icon: Package, to: '/admin/customers' },
-      { key: 'orders', label: 'Quản lý đơn hàng', icon: FileText, to: '/admin/customers' },
+      {
+        key: "stores",
+        label: "Quản lý cửa hàng",
+        icon: Building2,
+        to: "/admin/customers?tab=stores",
+      },
+      {
+        key: "products",
+        label: "Quản lý sản phẩm",
+        icon: Package,
+        to: "/admin/products?tab=products",
+      },
+      {
+        key: "catalog",
+        label: "Danh mục & Thương hiệu",
+        icon: Layers,
+        to: "/admin/products?tab=catalog",
+      },
+      {
+        key: "orders",
+        label: "Quản lý đơn hàng",
+        icon: FileText,
+        to: "/admin/products?tab=orders",
+      },
+      {
+        key: "payments",
+        label: "Quản lý thanh toán",
+        icon: CreditCard,
+        to: "/admin/products?tab=payments",
+      },
     ],
   },
   {
-    title: 'NỘI DUNG & HỆ THỐNG',
+    title: "NỘI DUNG & HỆ THỐNG",
     items: [
-      { key: 'reviews', label: 'Đánh giá & Banner', icon: MessageSquare, to: '/admin/customers' },
-      { key: 'logs', label: 'Thống kê & Nhật ký', icon: BarChart3, to: '/admin/customers' },
+      {
+        key: "reviews",
+        label: "Đánh giá, Nội dung & Báo cáo",
+        icon: MessageSquare,
+        to: "/admin/products?tab=products",
+      },
     ],
   },
 ];
 
 export default function AdminLayout({
-  activeMenu = 'customers',
-  breadcrumb = 'Quản lý khách hàng',
-  pendingCount = 3,
-  onSelectMenu,
+  activeMenu = "customers",
+  breadcrumb = "Quản lý khách hàng",
+  pendingCount = 0,
   children,
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -95,31 +138,23 @@ export default function AdminLayout({
                 const Icon = item.icon;
                 const isActive = activeMenu === item.key;
 
-                const handleClick = (e) => {
-                  setSidebarOpen(false);
-                  if (onSelectMenu && ['customers', 'sellers', 'requests', 'stores'].includes(item.key)) {
-                    e.preventDefault();
-                    onSelectMenu(item.key);
-                  }
-                };
-
                 return (
                   <li key={item.key}>
                     <Link
                       to={item.to}
-                      onClick={handleClick}
+                      onClick={() => setSidebarOpen(false)}
                       className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                         isActive
-                          ? 'bg-blue-600 text-white shadow-sm'
-                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                          ? "bg-blue-600 text-white shadow-sm"
+                          : "text-slate-300 hover:bg-white/5 hover:text-white"
                       }`}
                     >
-                      <span className="flex items-center gap-2.5">
+                      <span className="flex min-w-0 items-center gap-2.5">
                         <Icon className="h-4 w-4 shrink-0" />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.showPendingBadge && pendingCount > 0 && (
-                        <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-300 px-1.5 text-[11px] font-bold text-slate-900">
+                        <span className="ml-2 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-300 px-1.5 text-[11px] font-bold text-slate-900">
                           {pendingCount}
                         </span>
                       )}
@@ -154,7 +189,9 @@ export default function AdminLayout({
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="fixed inset-0 bg-slate-900/50" onClick={() => setSidebarOpen(false)} />
-          <aside className="relative z-10 w-64 max-w-[80vw] shadow-xl">{renderSidebarContent()}</aside>
+          <aside className="relative z-10 w-64 max-w-[80vw] shadow-xl">
+            {renderSidebarContent()}
+          </aside>
         </div>
       )}
 
@@ -182,7 +219,9 @@ export default function AdminLayout({
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#14233C] text-xs font-bold text-white">
               QT
             </div>
-            <span className="hidden text-xs font-medium text-slate-700 sm:inline">Quản trị viên</span>
+            <span className="hidden text-xs font-medium text-slate-700 sm:inline">
+              Quản trị viên
+            </span>
           </div>
         </header>
 
