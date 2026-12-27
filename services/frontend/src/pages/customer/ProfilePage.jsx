@@ -9,7 +9,7 @@ import {
     LogOut,
 } from "lucide-react";
 import CustomerLayout from "../../layouts/Customer/CustomerLayout";
-import { submitAuth } from "../../api/authApi";
+import { logoutAccount } from "../../api/authApi";
 
 const MENU_ITEMS = [
     { key: "profile", label: "Hồ sơ cá nhân", icon: User, path: "/profile" },
@@ -39,17 +39,14 @@ export default function ProfilePage() {
         setLogoutBusy(true);
         setLogoutError("");
         try {
-            await submitAuth("logout");
-        } catch (error) {
-            if (error.response?.status !== 401) {
-                logoutPending.current = false;
-                setLogoutBusy(false);
-                setLogoutError("Không thể đăng xuất. Vui lòng thử lại.");
-                return;
-            }
+            await logoutAccount();
+        } catch {
+            logoutPending.current = false;
+            setLogoutBusy(false);
+            setLogoutError("Không thể đăng xuất. Vui lòng thử lại.");
+            return;
         }
 
-        localStorage.removeItem("auth_token");
         navigate("/login", {
             replace: true,
             state: { signedOut: true, notice: { kind: "success", text: "Đăng xuất thành công" } },
