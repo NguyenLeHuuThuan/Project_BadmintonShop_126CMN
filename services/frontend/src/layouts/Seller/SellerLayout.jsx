@@ -23,7 +23,10 @@ export default function SellerLayout({
     setLogoutError("");
     try {
       await submitAuth("logout");
-      navigate("/login", { replace: true, state: { notice: { kind: "success", text: "Đã đăng xuất." } } });
+      navigate("/login", {
+        replace: true,
+        state: { signedOut: true, notice: { kind: "success", text: "Đã đăng xuất." } },
+      });
     } catch {
       setLogoutError("Không thể đăng xuất. Vui lòng thử lại.");
       setLogoutBusy(false);
