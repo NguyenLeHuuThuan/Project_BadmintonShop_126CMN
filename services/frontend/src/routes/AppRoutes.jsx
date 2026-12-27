@@ -9,6 +9,10 @@ import SellerProductsPage from "../pages/seller/SellerProductsPage";
 import SellerOrdersPage from "../pages/seller/SellerOrdersPage";
 import SellerRevenuePage from "../pages/seller/SellerRevenuePage";
 import SellerLayout from "../layouts/Seller/SellerLayout";
+
+import SellerStorePage from "../pages/seller/SellerStorePage";
+
+
 import AdminAccountsPage from "../pages/admin/AdminAccountsPage";
 import AdminProductsPage from "../pages/admin/AdminProductsPage";
 import AuthPage from "../pages/auth/AuthPage";
@@ -19,6 +23,7 @@ const AUTH_PAGES = ["login", "register", "forgot-password", "verify-email", "res
 const AdminApp = lazy(() => import("../admin/AdminApp"));
 const ProfilePage = lazy(() => import("../pages/customer/ProfilePage"));
 const AdminForbidden = lazy(() => import("../admin/AdminApp").then(module => ({ default: module.AdminForbidden })));
+
 
 function SellerModulePlaceholder({ title, owner }) {
     return (
@@ -111,7 +116,7 @@ export default function AppRoutes() {
                     <Route path="/seller/revenue" element={<SellerRevenuePage />} />
                     <Route
                         path="/seller/store"
-                        element={<SellerModulePlaceholder title="Thông tin cửa hàng" owner="Thuận" />}
+                        element={<SellerStorePage/>}
                     />
                     <Route path="/seller/finance" element={<SellerFinanceRoute />} />
                 </Route>

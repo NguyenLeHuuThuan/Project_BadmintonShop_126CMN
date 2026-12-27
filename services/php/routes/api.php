@@ -21,6 +21,10 @@ Route::get('/health', function () {
     ]);
 });
 
+// Seller routes
+require __DIR__ . '/SellerApi.php';
+
+
 // TODO: Các thành viên tự tạo nhánh và bổ sung routes theo module:
 // - Admin (CRUD users, categories, brands, thống kê hệ thống)
 // - Seller (quản lý sản phẩm, biến thể, đơn hàng của cửa hàng)
