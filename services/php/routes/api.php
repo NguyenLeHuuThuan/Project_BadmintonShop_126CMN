@@ -21,6 +21,10 @@ Route::get('/health', function () {
     ]);
 });
 
+// Seller routes
+require __DIR__ . '/SellerApi.php';
+
+
 // TODO: Các thành viên tự tạo nhánh và bổ sung routes theo module:
 // - Auth (login username/password, register + Mailtrap OTP, Google/Facebook Social Login)
 // - Admin (CRUD users, categories, brands, thống kê hệ thống)

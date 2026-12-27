@@ -8,6 +8,8 @@ import SellerDashboardPage from "../pages/seller/SellerDashboardPage";
 import SellerProductsPage from "../pages/seller/SellerProductsPage";
 import SellerOrdersPage from "../pages/seller/SellerOrdersPage";
 import SellerLayout from "../layouts/Seller/SellerLayout";
+import SellerStorePage from "../pages/seller/SellerStorePage";
+
 
 function SellerModulePlaceholder({ title, owner }) {
     return (
@@ -65,15 +67,7 @@ export default function AppRoutes() {
                 <Route path="/seller/dashboard" element={<SellerDashboardPage />} />
                 <Route path="/seller/products" element={<SellerProductsPage />} />
                 <Route path="/seller/orders" element={<SellerOrdersPage />} />
-                <Route
-                    path="/seller/store"
-                    element={
-                        <SellerModulePlaceholder
-                            title="Thông tin cửa hàng"
-                            owner="Thuận"
-                        />
-                    }
-                />
+
                 <Route
                     path="/seller/finance"
                     element={
@@ -83,7 +77,7 @@ export default function AppRoutes() {
                         />
                     }
                 />
-
+                <Route path="/seller/store" element={<SellerStorePage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
         </BrowserRouter>
