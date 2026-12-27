@@ -1,9 +1,34 @@
-import React from "react";
+import React, { useState } from "react";
 import { Heart, Star, ShoppingCart } from "lucide-react";
 import { formatPrice } from "../../../utils/formatCurrency";
-import { Link } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { cartApi, emitCartUpdated } from "../../../api/Customer/accountApi";
 
 export default function ProductCard({ product }) {
+    const navigate = useNavigate();
+    const location = useLocation();
+    const [adding, setAdding] = useState(false);
+    const [added, setAdded] = useState(false);
+
+    const handleAddToCart = async () => {
+        if (adding || !product.in_stock) return;
+        setAdding(true);
+        try {
+            const response = await cartApi.add(product.id, 1);
+            if (typeof response?.summary?.total_quantity === "number") {
+                emitCartUpdated(response.summary.total_quantity);
+            }
+            setAdded(true);
+            setTimeout(() => setAdded(false), 1800);
+        } catch (error) {
+            if (error?.response?.status === 401) {
+                navigate("/login", { state: { from: location.pathname } });
+            }
+        } finally {
+            setAdding(false);
+        }
+    };
+
     return (
         <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden flex flex-col hover:shadow-md transition">
             <div className="relative bg-gray-100 aspect-square overflow-hidden">
@@ -66,10 +91,12 @@ export default function ProductCard({ product }) {
 
                 <button
                     type="button"
-                    className="w-full bg-[#1B2B4B] hover:bg-[#142038] text-white text-sm font-medium py-2.5 rounded-xl flex items-center justify-center gap-2 transition"
+                    onClick={handleAddToCart}
+                    disabled={adding || !product.in_stock}
+                    className="w-full bg-[#1B2B4B] hover:bg-[#142038] text-white text-sm font-medium py-2.5 rounded-xl flex items-center justify-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     <ShoppingCart className="w-4 h-4" />
-                    <span>Thêm vào giỏ</span>
+                    <span>{adding ? "Đang thêm..." : added ? "Đã thêm vào giỏ" : "Thêm vào giỏ"}</span>
                 </button>
             </div>
         </div>
