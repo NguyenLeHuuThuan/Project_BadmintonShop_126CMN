@@ -11,7 +11,6 @@ import SellerRevenuePage from "../pages/seller/SellerRevenuePage";
 import SellerProfilePage from "../pages/seller/SellerProfilePage";
 import SellerLayout from "../layouts/Seller/SellerLayout";
 import SellerStorePage from "../pages/seller/SellerStorePage";
-import AdminAccountsPage from "../pages/admin/AdminAccountsPage";
 import AuthPage from "../pages/auth/AuthPage";
 import OAuthSuccessToast from "../pages/auth/OAuthSuccessToast";
 import RequireAccount from "./RequireAccount";
@@ -114,8 +113,6 @@ export default function AppRoutes() {
                 </Route>
 
                 {/* Admin Routes */}
-                <Route path="/admin" element={<Navigate to="/admin/customers" replace />} />
-                <Route path="/admin/customers" element={<AdminAccountsPage />} />
 
                 <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
