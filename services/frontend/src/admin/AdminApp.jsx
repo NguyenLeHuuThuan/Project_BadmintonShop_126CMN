@@ -6,6 +6,7 @@ import { adminDestination, groups, views } from "./navigation";
 import { AccountAvatar, ConfirmModal, DataTable, Dialog, Icon, KpiCard, KpiGrid, PageHeader } from "./components";
 import AdminProfile from "./AdminProfile";
 import Orders from "./Orders";
+import Dashboard from "./Dashboard";
 import "./admin.css";
 
 function useLogout() {
@@ -108,13 +109,34 @@ function AdminLayout({ view, user, children }) {
 export default function AdminApp() {
     const { pathname, search, hash } = useLocation();
     const { user, updateUser } = useOutletContext();
+
     const current = pathname + search + hash;
     const destination = adminDestination(current);
 
-    if (destination !== current) return <Navigate replace to={destination} />;
+    if (destination !== current)
+        return <Navigate replace to={destination} />;
+
     const view = pathname.slice(7);
-    return <div className="admin"><AdminLayout view={view} user={user}>
-        {view === "orders" ? <Orders admin={user} /> : view === "profile"
-            ? <AdminProfile key={user.id} user={user} onUpdate={updateUser} /> : <ModulePlaceholder view={view} />}
-    </AdminLayout></div>;
+
+    return (
+        <div className="admin">
+            <AdminLayout view={view} user={user}>
+
+                {view === "dashboard" ? (
+                    <Dashboard />
+                ) : view === "orders" ? (
+                    <Orders admin={user} />
+                ) : view === "profile" ? (
+                    <AdminProfile
+                        key={user.id}
+                        user={user}
+                        onUpdate={updateUser}
+                    />
+                ) : (
+                    <ModulePlaceholder view={view} />
+                )}
+
+            </AdminLayout>
+        </div>
+    );
 }

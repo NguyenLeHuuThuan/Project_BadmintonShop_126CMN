@@ -1,0 +1,121 @@
+.nh-dashboard {
+    --gap: clamp(14px, 2.35cqw, 24px);
+    font-variant-numeric: tabular-nums;
+}
+.nh-dashboard section {
+    min-width: 0;
+    background: white;
+    padding: 19px;
+    border-radius: 14px;
+    border: 1px solid var(--ad-line);
+}
+.admin .nh-dashboard h2 { font-size: 18px; line-height: 1.35; font-weight: 700 }
+.nh-dashboard section p, .nh-dashboard time, .nh-dashboard small { font-size: 12px; color: var(--ad-muted) }
+.nh-dashboard time { white-space: nowrap }
+.nh-actions, .nh-actions button, .nh-row, .nh-item, .nh-key, .nh-metrics section div {
+    display: flex; align-items: center; gap: 9px;
+}
+.nh-actions { flex-wrap: wrap }
+.nh-actions :is(select, button) {
+    border: 1px solid var(--ad-line); border-radius: 8px; padding: 0 12px;
+    font-weight: 600; font-size: 13px; background: white; height: 36px;
+}
+.nh-actions button { background: var(--ad-primary); color: white; border: none }
+.nh-actions button:hover { background: #1d4ed8 }
+.nh-metrics, .nh-charts, .nh-bottom, .nh-side { display: grid; gap: var(--gap); min-width: 0 }
+.nh-metrics { grid-template-columns: repeat(6, minmax(0,1fr)); gap: 1.5cqw }
+.nh-metrics section { padding: 15px; font-size: 13px; font-weight: 600; color: var(--ad-muted) }
+.nh-metrics section div, .nh-row { justify-content: space-between }
+.nh-metrics strong { display: block; font-size: 23px; margin: 5px 0; color: var(--ad-navy) }
+.nh-metrics svg, .nh-metrics section:last-child strong, .nh-row a, .nh-item strong, .nh-scroll td:first-child { color: var(--ad-primary) }
+.nh-dashboard small:is(.blue,.red,.green,.amber) { padding: 3px 7px; border-radius: 7px; font-weight: 600 }
+.nh-dashboard .green { background: #dcfce7; color: #166534 }
+.nh-dashboard .amber { background: #fef3c7; color: #92400e }
+.nh-dashboard .red { background: #fee2e2; color: #991b1b }
+.nh-dashboard .blue { background: #dbeafe; color: #1e40af }
+.nh-charts { grid-template-columns: 5fr 4fr 3fr; margin-block: var(--gap) }
+.nh-charts section { display: flex; flex-direction: column }
+.nh-charts svg { width: 100%; margin-block: auto; max-height: 215px; padding-top: 12px }
+.nh-ring, .nh-ring b { display: grid; place-items: center; border-radius: 50%; width: 112px; height: 112px }
+.nh-ring { margin: 21px auto }
+.nh-ring b { width: 76px; height: 76px; background: white; font-size: 16px }
+.nh-key { font-size: 12px; margin-top: 5px }
+.nh-key i { width: 10px; height: 10px; border-radius: 50% }
+.nh-key b, .nh-item strong { margin-left: auto }
+.nh-bottom { grid-template-columns: 7fr 5fr }
+.nh-row, .nh-item { font-size: 13px }
+.nh-row a { font-weight: 600 }
+.nh-row a:hover { text-decoration: underline }
+.nh-item, .nh-side .nh-row { margin-top: 12px }
+.nh-item img { width: 44px; height: 44px; object-fit: cover; border: 1px solid var(--ad-line); border-radius: 8px }
+.nh-item strong { white-space: nowrap; font-size: 12px }
+.nh-scroll { overflow-x: auto; margin-top: 14px }
+.admin .nh-scroll :is(th, td) { white-space: nowrap; padding: 13px 5px; background: white }
+@container (max-width: 930px) {
+    .nh-metrics { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px }
+    .nh-charts { grid-template-columns: 1fr 1fr }
+    .nh-charts section:last-child { grid-column: 1/-1; display: grid; grid-template-columns: 1fr 1fr }
+    .nh-charts h2 { grid-column: 1/-1 }
+    .nh-ring { grid-row: 2/5; margin: 12px auto }
+    .nh-bottom { grid-template-columns: 1fr }
+}
+@container (max-width: 590px) {
+    .nh-metrics { grid-template-columns: repeat(2, minmax(0,1fr)) }
+    .nh-charts { grid-template-columns: 1fr }
+    .nh-dashboard section { padding: 13px }
+    .nh-item { flex-wrap: wrap }
+    .nh-item div { flex: 1; min-width: 105px }
+    .nh-metrics section { padding: 11px }
+    .nh-key { gap: 5px }
+}
+.admin .nh-actions select { width: auto; max-width: 100%; height: 36px; font-size: 13px }
+.admin .nh-dashboard section small { display: inline-block }
+.nh-metrics section div { gap: 4px; font-size: 12px }
+/* Bộ lọc thời gian và nút xuất báo cáo */
+.admin .nh-dashboard .nh-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: 12px;
+    width: auto;
+}
+
+.admin .nh-dashboard .nh-actions select {
+    width: 160px;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background-color: #ffffff;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.admin .nh-dashboard .nh-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 18px;
+    white-space: nowrap;
+    border-radius: 8px;
+    background-color: #2563eb;
+    color: white;
+    font-size: 14px;
+    font-weight: 600;
+    transition: background-color 0.2s ease;
+}
+
+.admin .nh-dashboard .nh-actions button:hover {
+    background-color: #1d4ed8;
+}
+
+@container (max-width: 480px) {
+    .admin .nh-dashboard .nh-actions {
+        width: 100%;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+}
