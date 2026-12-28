@@ -6,6 +6,8 @@ import { adminDestination, groups, views } from "./navigation";
 import { AccountAvatar, ConfirmModal, DataTable, Dialog, Icon, KpiCard, KpiGrid, PageHeader } from "./components";
 import AdminProfile from "./AdminProfile";
 import Orders from "./Orders";
+import Products from "./Products";
+import Categories from "./Categories";
 import Dashboard from "./Dashboard";
 import "./admin.css";
 
@@ -124,6 +126,10 @@ export default function AdminApp() {
 
                 {view === "dashboard" ? (
                     <Dashboard />
+                ) : view === "products" ? (
+                    <Products />
+                ) : view === "categories" ? (
+                    <Categories />
                 ) : view === "orders" ? (
                     <Orders admin={user} />
                 ) : view === "profile" ? (

@@ -9,7 +9,11 @@ class AdminProductResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $stock = $this->variants_sum_stock ?? $this->stock ?? 0;
+        $isActive = $this->status === 'active';
+        $price = ((float) ($this->sale_price ?? 0) > 0)
+            ? (float) $this->sale_price
+            : (float) ($this->base_price ?? 0);
+        $stock = (int) ($this->variants_sum_stock_quantity ?? $this->stock_quantity ?? 0);
 
         return [
             'id' => $this->id,
@@ -19,12 +23,12 @@ class AdminProductResource extends JsonResource
             'category' => $this->whenLoaded('category', fn () => $this->category?->name ?? '—'),
             'brand_id' => $this->brand_id,
             'brand' => $this->whenLoaded('brand', fn () => $this->brand?->name ?? '—'),
-            'seller_name' => $this->seller_name ?? 'Cửa hàng chính',
-            'price' => (float) ($this->price ?? $this->base_price ?? 0),
-            'stock' => (int) $stock,
-            'image_url' => $this->thumbnail ?? $this->image_url ?? null,
-            'is_active' => (bool) $this->is_active,
-            'status' => $this->is_active ? 'visible' : 'hidden',
+            'seller_name' => $this->whenLoaded('creator', fn () => $this->creator?->name ?? 'Cửa hàng chính'),
+            'price' => $price,
+            'stock' => $stock,
+            'image_url' => $this->thumbnail ?: null,
+            'is_active' => $isActive,
+            'status' => $isActive ? 'visible' : 'hidden',
         ];
     }
 }
