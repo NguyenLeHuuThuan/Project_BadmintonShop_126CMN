@@ -25,12 +25,9 @@ class ProductController extends Controller
         $status = $request->query('status');
 
         $query = Product::query()
-            ->with(['category:id,name', 'brand:id,name'])
+            ->with(['category:id,name', 'brand:id,name', 'creator'])
+            ->withSum('variants', 'stock_quantity')
             ->latest('id');
-
-        if (method_exists(Product::class, 'variants')) {
-            $query->withSum('variants', 'stock_quantity');
-        }
 
         if ($search !== '') {
             $query->where(function ($sub) use ($search) {
@@ -48,9 +45,9 @@ class ProductController extends Controller
         }
 
         if ($status === 'visible') {
-            $query->where('is_active', true);
+            $query->where('status', 'active');
         } elseif ($status === 'hidden') {
-            $query->where('is_active', false);
+            $query->where('status', '!=', 'active');
         }
 
         $products = $query->get();
@@ -68,17 +65,18 @@ class ProductController extends Controller
         UpdateProductVisibilityRequest $request,
         Product $product
     ): JsonResponse {
-        $product->is_active = $request->boolean('is_active');
-        $product->save();
+        $isActive = $request->boolean('is_active');
 
-        $product->load(['category:id,name', 'brand:id,name']);
-        if (method_exists(Product::class, 'variants')) {
-            $product->loadSum('variants', 'stock_quantity');
-        }
+        $product->update([
+            'status' => $isActive ? 'active' : 'archived',
+        ]);
+
+        $product->load(['category:id,name', 'brand:id,name', 'creator'])
+            ->loadSum('variants', 'stock_quantity');
 
         return $this->success(
             new AdminProductResource($product),
-            $product->is_active ? 'Đã hiển thị sản phẩm.' : 'Đã ẩn sản phẩm.'
+            $isActive ? 'Đã hiển thị sản phẩm.' : 'Đã ẩn sản phẩm.'
         );
     }
 }
