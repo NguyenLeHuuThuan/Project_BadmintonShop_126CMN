@@ -1,0 +1,141 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Download, Users, Store, Package, ReceiptText, Banknote, Building2 } from "lucide-react";
+import { PageHeader } from "./components";
+import { formatVND } from "./format";
+import "./dashboard.css";
+
+// Dữ liệu minh họa cho Dashboard, sẽ được thay bằng dữ liệu từ API.
+const periods = ["Tháng 12/2026", "Quý 4/2026", "Năm 2026"];
+const monthlyRevenue = [360, 480, 610, 655, 740, 820, 910, 1130, 1040, 1400, 1610, 1842.5];
+const monthlyOrders = [103, 130, 178, 197, 208, 224, 251, 310, 280, 386, 445, 520];
+const recent = [
+    ["BS5201", "Nguyễn Văn Minh", 3990000, "Hoàn thành", "green"],
+    ["BS5200", "Trần Thị Lan", 2590000, "Đang giao hàng", "blue"],
+    ["BS5199", "Lê Hoàng Phúc", 1890000, "Chờ xác nhận", "amber"],
+    ["BS5198", "Phạm Minh Tuấn", 490000, "Đã hủy", "red"],
+];
+const products = [
+    ["Vợt Yonex Astrox 100ZZ", "racket_yonex_astrox100zz", 84, 3990000],
+    ["Giày Yonex Power Cushion", "shoe_yonex_powercushion", 62, 2590000],
+    ["Quả cầu lông Yonex", "shuttlecock_yonex_tube", 215, 299000],
+];
+const statuses = ["Hoàn thành", "Đang giao / Xử lý", "Đã hủy"];
+const number = value => value.toLocaleString("vi-VN");
+const total = values => values.reduce((a, b) => a + b, 0);
+
+function summary(index) {
+    const months = [1, 3, 12][index];
+    const revenue = total(monthlyRevenue.slice(-months)) * 1000000;
+    const orders = total(monthlyOrders.slice(-months));
+    const percentages = [[65, 26, 9], [70, 22, 8], [76, 17, 7]][index];
+    const cards = [
+        ["Khách hàng", 120, "Tài khoản hiện có", Users],
+        ["Người bán", 15, "3 chờ duyệt", Store],
+        ["Cửa hàng", 1, "Đang hoạt động", Building2],
+        ["Sản phẩm", 248, "4 thương hiệu", Package],
+        ["Đơn hàng", number(orders), "Trong kỳ", ReceiptText],
+        ["Tổng doanh thu", number(+(revenue / 1e9).toFixed(2)) + " tỷ", number(revenue) + " VNĐ", Banknote],
+    ];
+    return { cards, orders, revenue, percentages };
+}
+
+function downloadReport(index) {
+    const { cards, revenue, percentages } = summary(index);
+    const rows = [
+        ["BadmintonShop • Dữ liệu minh họa", periods[index]],
+        ...cards.slice(0, 5).map(([name, value]) => [name, value]),
+        ["Doanh thu (VNĐ)", revenue],
+        ...statuses.map((label, i) => [label, percentages[i] + "%"]),
+        [], ["Tháng", "Đơn hàng", "Doanh thu (VNĐ)"],
+        ...monthlyOrders.map((count, i) => [i + 1, count, monthlyRevenue[i] * 1000000]).slice(-[1, 3, 12][index]),
+    ];
+    const csv = rows.map(row => row.map(v => '"' + v + '"').join(",")).join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+    a.download = "bao-cao-mau-" + ["12", "Q4", "nam"][index] + "-2026.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function Trend({ index, bars = false }) {
+    const values = (bars ? monthlyOrders : monthlyRevenue).slice(-[6, 3, 12][index]);
+    const labels = values.map((_, i) => "T" + (13 - values.length + i));
+    const step = 336 / values.length;
+    const points = values.map((v, i) => [step * (i + 0.5), 142 - 122 * v / Math.max(...values)]);
+    const title = bars ? "Số lượng đơn hàng" : "Doanh thu theo tháng (triệu VNĐ)";
+    return <section>
+        <h2>{title}</h2>
+        <p>{labels[0]} – T12/2026</p>
+        <svg viewBox="0 0 336 172" role="img" aria-label={title + ". " + values.map((v, i) => labels[i] + " " + number(v)).join(", ")}>
+            {[22, 62, 102, 142].map(y => <path key={y} d={`M0 ${y}h336`} stroke="#cbd5e1" strokeDasharray={y === 142 ? "0" : "3 3"} />)}
+            {!bars && <polyline points={points.join(" ")} fill="none" stroke="#2563eb" strokeWidth="3" />}
+            {points.map(([x,y], i) => <g key={x}>
+                <title>{labels[i]} · {number(values[i])} {bars ? "đơn" : "triệu VNĐ"}</title>
+                {bars ? <rect x={x - step * .29} y={y} width={step * .58} height={142-y} rx="4"
+                    fill={i < values.length / 2 ? "#172b4d" : "#2563eb"} /> :
+                    <circle cx={x} cy={y} r="5" fill="#2563eb" stroke="white" strokeWidth="2" />}
+                <text x={x} y="164" textAnchor="middle" fill="#475569" fontSize="12">{labels[i]}</text>
+                {values.length <= 6 && <text x={x} y={y-9} textAnchor="middle" fill="#172b4d" fontSize="12">{number(values[i])}</text>}
+            </g>)}
+        </svg>
+    </section>;
+}
+
+export default function Dashboard() {
+    const [index, setIndex] = useState(0);
+    const { cards, percentages, orders } = summary(index);
+    const [done, pending] = percentages;
+    return <div className="nh-dashboard">
+        <PageHeader title="Dashboard tổng quan" description="BadmintonShop · Dữ liệu minh họa"
+            action={<div className="nh-actions">
+                <select aria-label="Kỳ báo cáo" value={index} onChange={e => setIndex(Number(e.target.value))}>
+                    {periods.map((label,i) => <option key={label} value={i}>{label}</option>)}
+                </select>
+                <button onClick={() => downloadReport(index)}><Download size={16}/> Báo cáo</button>
+            </div>} />
+        <div className="nh-metrics">
+            {cards.map(([label, value, note, Symbol], i) => <section key={label}>
+                <div><span>{label}</span><Symbol size={17}/></div>
+                <strong>{value}</strong>
+                <small className={["", "amber", "green"][i]}>{note}</small>
+            </section>)}
+        </div>
+        <div className="nh-charts">
+            <Trend index={index}/><Trend index={index} bars/>
+            <section>
+                <h2>Trạng thái đơn hàng</h2>
+                <div className="nh-ring" style={{background: `conic-gradient(#16a34a ${done}%, #2563eb 0 ${done+pending}%, #dc2626 0)`}}>
+                    <b>{number(orders)}</b>
+                </div>
+                {statuses.map((s,i) => <div className="nh-key" key={s}>
+                    <i style={{background:["#16a34a","#2563eb","#dc2626"][i]}}/>{s}<b>{percentages[i]}%</b>
+                </div>)}
+            </section>
+        </div>
+        <div className="nh-bottom">
+            <section>
+                <div className="nh-row"><h2>Đơn hàng gần đây</h2><Link to="/admin/orders">Xem tất cả</Link></div>
+                <div className="nh-scroll"><table>
+                    <thead><tr>{["Mã đơn","Khách hàng","Tổng tiền","Trạng thái"].map(h => <th key={h}>{h}</th>)}</tr></thead>
+                    <tbody>{recent.map(([id, customer, price, status, tone]) => <tr key={id}>
+                        <td>#{id}</td><td>{customer}</td><td>{formatVND(price)}</td><td><small className={tone}>{status}</small></td>
+                    </tr>)}</tbody>
+                </table></div>
+            </section>
+            <div className="nh-side">
+                <section><h2>Top sản phẩm bán chạy</h2>
+                    {products.map(([name, image, count, price]) => <div className="nh-item" key={name}>
+                        <img alt="" src={"/images/" + image + ".jpg"}/>
+                        <div><b>{name}</b><p>Đã bán {count}</p></div><strong>{formatVND(price)}</strong>
+                    </div>)}
+                </section>
+                <section><h2>Hoạt động mới nhất</h2>
+                    <div className="nh-row"><span>Đã giao đơn #BS5201</span><time>10 phút trước</time></div>
+                    <div className="nh-row"><span>Đã thanh toán qua Stripe</span><time>25 phút trước</time></div>
+                    <div className="nh-row"><span>Cập nhật mã BADMINTON10</span><time>1 giờ trước</time></div>
+                </section>
+            </div>
+        </div>
+    </div>;
+}
