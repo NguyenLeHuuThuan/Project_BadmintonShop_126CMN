@@ -3,6 +3,9 @@
 use App\Http\Controllers\Api\HomeController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\Admin\BrandController as AdminBrandController;
+use App\Http\Controllers\Api\Admin\CategoryController as AdminCategoryController;
+use App\Http\Controllers\Api\Admin\ProductController as AdminProductController;
 
 // Health check API
 Route::get('/health', function () {
@@ -33,6 +36,19 @@ Route::prefix('home')->group(function () {
 // Seller routes
 require __DIR__ . '/SellerApi.php';
 
+Route::middleware(['auth:sanctum', 'role:admin'])
+    ->prefix('admin')
+    ->group(function () {
+        // Sản phẩm: xem/tìm kiếm/lọc & ẩn/hiện
+        Route::get('/products', [AdminProductController::class, 'index']);
+        Route::patch('/products/{product}/visibility', [AdminProductController::class, 'updateVisibility']);
+
+        // Danh mục: CRUD
+        Route::apiResource('categories', AdminCategoryController::class)->except(['show']);
+
+        // Thương hiệu: CRUD
+        Route::apiResource('brands', AdminBrandController::class)->except(['show']);
+    });
 // Admin routes
 require __DIR__ . '/admin_orders.php';
 
