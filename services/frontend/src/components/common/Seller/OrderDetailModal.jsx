@@ -12,6 +12,8 @@ function getOrderStatusStyle(status) {
       return "bg-seller-secondary-container text-seller-secondary";
     case "Hoàn thành":
       return "bg-seller-primary-container text-seller-on-primary-container";
+    case "Đã hủy":
+      return "bg-seller-error-container text-seller-on-error-container";
     default:
       return "bg-seller-surface-container text-seller-on-surface-variant";
   }

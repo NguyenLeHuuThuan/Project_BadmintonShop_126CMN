@@ -1,7 +1,10 @@
 import { Link } from "react-router-dom";
 import { Bell, Menu } from "lucide-react";
+import SellerAvatar from "./SellerAvatar";
 
-export default function SellerHeader({ breadcrumb, onOpenMobile }) {
+export const sellerStoreName = "SportPro Store";
+
+export default function SellerHeader({ breadcrumb, onOpenMobile, user }) {
   return (
     <header className="h-16 bg-seller-surface border-b border-seller-outline-variant px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
       <div className="flex items-center gap-3 min-w-0">
@@ -19,7 +22,7 @@ export default function SellerHeader({ breadcrumb, onOpenMobile }) {
           className="flex items-center gap-2 font-seller-body text-sm min-w-0"
         >
           <span className="text-seller-on-surface-variant truncate">
-            SportPro Store
+            {sellerStoreName}
           </span>
           <span className="text-seller-outline">/</span>
           <span className="font-seller-headline font-semibold text-seller-on-surface truncate">
@@ -42,13 +45,13 @@ export default function SellerHeader({ breadcrumb, onOpenMobile }) {
 
         <Link
           to="/seller/finance?view=profile"
+          aria-label="Hồ sơ & Đổi mật khẩu"
+          title={user ? [user.name, user.email].filter(Boolean).join(" · ") : undefined}
           className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full border border-seller-outline-variant hover:border-seller-primary transition-colors duration-150"
         >
-          <span className="w-7 h-7 rounded-full bg-seller-primary text-white flex items-center justify-center font-seller-headline font-semibold text-xs">
-            NA
-          </span>
-          <span className="hidden sm:inline font-seller-headline font-semibold text-xs text-seller-on-surface">
-            Nguyễn Văn A
+          <SellerAvatar user={user} className="size-7 text-xs" />
+          <span className="hidden max-w-28 truncate font-seller-headline text-xs font-semibold text-seller-on-surface sm:inline lg:max-w-40">
+            {user?.name || "Tài khoản"}
           </span>
         </Link>
       </div>

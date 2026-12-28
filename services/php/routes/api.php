@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\HomeController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\Admin\BrandController as AdminBrandController;
@@ -24,6 +25,14 @@ Route::get('/health', function () {
     ]);
 });
 
+// Customer Home Page APIs (public storefront)
+Route::prefix('home')->group(function () {
+    Route::get('/', [HomeController::class, 'index']);
+    Route::get('/featured-products', [HomeController::class, 'featuredProducts']);
+    Route::get('/products', [HomeController::class, 'products']);
+    Route::get('/categories', [HomeController::class, 'categories']);
+});
+
 // Seller routes
 require __DIR__ . '/SellerApi.php';
 
@@ -40,6 +49,12 @@ Route::middleware(['auth:sanctum', 'role:admin'])
         // Thương hiệu: CRUD
         Route::apiResource('brands', AdminBrandController::class)->except(['show']);
     });
+// Admin routes
+require __DIR__ . '/admin_orders.php';
+
+// Chatbot AI RAG routes (authenticated users only)
+require __DIR__ . '/chat.php';
+
 
 // TODO: Các thành viên tự tạo nhánh và bổ sung routes theo module:
 // - Admin (CRUD users, categories, brands, thống kê hệ thống)

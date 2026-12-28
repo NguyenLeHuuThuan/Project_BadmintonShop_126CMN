@@ -1,0 +1,16 @@
+# Bảo mật API Key
+.env
+
+# Môi trường ảo & cache Python
+.venv/
+__pycache__/
+*.pyc
+
+# Dữ liệu tự sinh khi chạy local
+chroma_db/
+memory.db
+memory.db-wal
+memory.db-shm
+
+# File trọng số model dung lượng lớn
+*.gguf

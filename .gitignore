@@ -43,3 +43,16 @@ venv/
 # Logs
 *.log
 
+# Personal notes
+MY_FEATURES_LOG.md
+
+# AI_RAG (Hybrid Chatbot)
+AI_RAG/.env
+AI_RAG/.env.*
+!AI_RAG/.env.example
+AI_RAG/chroma_db/
+AI_RAG/memory.db
+AI_RAG/memory.db-wal
+AI_RAG/memory.db-shm
+*.gguf
+

@@ -11,8 +11,7 @@ import {
 } from "lucide-react";
 import CustomerLayout from "../../layouts/Customer/CustomerLayout";
 import { formatPrice } from "../../utils/formatCurrency";
-import { CART_MOCK_ITEMS } from "../../api/Customer/CartMockData";
-import { cartApi } from "../../api/Customer/accountApi";
+import { cartApi, emitCartUpdated } from "../../api/Customer/accountApi";
 import { readAuthSession } from "../../api/authApi";
 import { LoadState } from "../../components/common/Customer/AccountUI";
 import { AuthToast } from "../auth/AuthLayout";
@@ -42,10 +41,11 @@ export default function CartPage() {
                 const { user } = await readAuthSession();
                 if (controller.signal.aborted) return;
                 setAccount(user);
-                const items = user?.role === "customer" ? await cartApi.list(controller.signal) : CART_MOCK_ITEMS;
+                const items = user?.role === "customer" ? await cartApi.list(controller.signal) : [];
                 if (controller.signal.aborted) return;
                 setCartItems(items);
                 setSelectedIds(items.map(item => item.id));
+                emitCartUpdated(items.reduce((sum, item) => sum + item.quantity, 0));
             } catch (error) {
                 if (!controller.signal.aborted) setError(error.response?.data?.message || "Không thể tải giỏ hàng.");
             } finally {
@@ -56,14 +56,23 @@ export default function CartPage() {
         return () => controller.abort();
     }, [attempt]);
 
-    async function editCart(request, apply) {
-        if (pending.current) return;
-        if (account?.role !== "customer") { apply(); return; }
+    async function editCart(request) {
+        if (pending.current || account?.role !== "customer") return;
         pending.current = true;
         setBusy(true);
         try {
-            await request();
-            apply();
+            const response = await request();
+            const nextItems = Array.isArray(response?.data) ? response.data : [];
+            setCartItems(nextItems);
+            setSelectedIds((prev) => {
+                const validIds = new Set(nextItems.map((entry) => entry.id));
+                return prev.filter((id) => validIds.has(id));
+            });
+            const nextTotalQty =
+                typeof response?.summary?.total_quantity === "number"
+                    ? response.summary.total_quantity
+                    : nextItems.reduce((sum, item) => sum + item.quantity, 0);
+            emitCartUpdated(nextTotalQty);
         } catch (error) {
             setToast({ kind: "error", text: error.response?.data?.message || "Không thể cập nhật giỏ hàng." });
         } finally {
@@ -73,17 +82,30 @@ export default function CartPage() {
     }
 
     const getUnitPrice = (item) => {
-        if (item.variant && item.variant.price > 0) {
-            return item.variant.price;
+        if (typeof item.unit_price === "number") {
+            return item.unit_price;
         }
-        return item.product.sale_price ?? item.product.base_price;
+        if (item.variant && item.variant.price > 0) {
+            return Number(item.variant.price);
+        }
+        return Number(item.product.sale_price ?? item.product.base_price ?? 0);
+    };
+
+    const getLineTotal = (item) => {
+        if (typeof item.line_total === "number") {
+            return item.line_total;
+        }
+        return getUnitPrice(item) * item.quantity;
     };
 
     const getMaxStock = (item) => {
+        if (typeof item.max_stock === "number") {
+            return item.max_stock;
+        }
         if (item.variant && typeof item.variant.stock_quantity === "number") {
             return item.variant.stock_quantity;
         }
-        return item.product.stock_quantity ?? 1;
+        return item.product.stock_quantity ?? 0;
     };
 
     const allSelected =
@@ -107,24 +129,22 @@ export default function CartPage() {
 
     const handleUpdateQuantity = (itemId, delta) => {
         const item = cartItems.find(entry => entry.id === itemId);
-        const quantity = Math.min(getMaxStock(item), Math.max(1, item.quantity + delta));
-        if (quantity < 1) return;
-        editCart(() => cartApi.update(itemId, quantity), () =>
-            setCartItems(prev => prev.map(entry => entry.id === itemId ? { ...entry, quantity } : entry)));
+        if (!item) return;
+        const maxStock = getMaxStock(item);
+        const quantity = Math.min(maxStock, Math.max(1, item.quantity + delta));
+        if (quantity < 1 || quantity === item.quantity) return;
+        editCart(() => cartApi.update(itemId, quantity));
     };
 
     const handleRemoveItem = (itemId) => {
-        editCart(() => cartApi.remove(itemId), () => {
-            setCartItems(prev => prev.filter(item => item.id !== itemId));
-            setSelectedIds(prev => prev.filter(id => id !== itemId));
-        });
+        editCart(() => cartApi.remove(itemId));
     };
 
     const selectedItems = cartItems.filter((item) => selectedIds.includes(item.id));
     const totalQuantityInCart = cartItems.reduce((sum, item) => sum + item.quantity, 0);
     const selectedQuantity = selectedItems.reduce((sum, item) => sum + item.quantity, 0);
     const subtotal = selectedItems.reduce(
-        (sum, item) => sum + getUnitPrice(item) * item.quantity,
+        (sum, item) => sum + getLineTotal(item),
         0
     );
     const totalAmount = subtotal;
@@ -210,7 +230,7 @@ export default function CartPage() {
 
                         {cartItems.map((item) => {
                             const unitPrice = getUnitPrice(item);
-                            const lineTotal = unitPrice * item.quantity;
+                            const lineTotal = getLineTotal(item);
                             const maxStock = getMaxStock(item);
                             const isSelected = selectedIds.includes(item.id);
 

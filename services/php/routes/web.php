@@ -2,12 +2,13 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Customer\AddressController;
-use App\Http\Controllers\Customer\CartController;
+use App\Http\Controllers\Api\CartController;
 use App\Http\Controllers\Customer\EmailController;
 use App\Http\Controllers\Customer\OrderController;
 use App\Http\Controllers\Customer\ReviewController;
 use App\Http\Controllers\ForgotPasswordController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Seller\EmailController as SellerEmailController;
 use App\Http\Controllers\SocialAuthController;
 use Illuminate\Support\Facades\Route;
 
@@ -31,6 +32,11 @@ Route::prefix('api/auth')->group(function () {
         Route::post('/profile/avatar', [ProfileController::class, 'uploadAvatar'])->block();
         Route::delete('/profile/avatar', [ProfileController::class, 'destroyAvatar'])->block();
     });
+    Route::prefix('seller/profile/email')->middleware(['auth:web', 'auth.session', 'role:seller'])->group(function () {
+        Route::post('/', [SellerEmailController::class, 'send'])->block();
+        Route::post('/resend', [SellerEmailController::class, 'resend'])->block();
+        Route::post('/verify', [SellerEmailController::class, 'verify'])->block();
+    });
     Route::middleware(['auth:web', 'auth.session', 'role:customer'])->group(function () {
         Route::post('/profile/email', [EmailController::class, 'send'])->block();
         Route::post('/profile/email/verify', [EmailController::class, 'verify'])->block();
@@ -43,6 +49,7 @@ Route::prefix('api/auth')->group(function () {
         Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->whereNumber('order')->block();
         Route::post('/orders/{order}/reorder', [CartController::class, 'reorder'])->whereNumber('order')->block();
         Route::get('/cart', [CartController::class, 'index']);
+        Route::post('/cart', [CartController::class, 'store'])->block();
         Route::patch('/cart/{item}', [CartController::class, 'update'])->whereNumber('item')->block();
         Route::delete('/cart/{item}', [CartController::class, 'destroy'])->whereNumber('item')->block();
         Route::get('/reviews', [ReviewController::class, 'index']);

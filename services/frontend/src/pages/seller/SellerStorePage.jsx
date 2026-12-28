@@ -69,7 +69,8 @@ export default function SellerStorePage() {
 
         setSaving(true);
         try {
-            const res = await SellerStorePageApi.updateStore(formData, store.id);
+            const { name, status, phone, address } = formData;
+            const res = await SellerStorePageApi.updateStore({ name, status, phone, address }, store.id);
             const updated = res?.data || { ...store, ...formData };
             setStore(updated);
             addToast("Đã lưu thay đổi thông tin cửa hàng");
@@ -258,8 +259,7 @@ export default function SellerStorePage() {
                                         type="email"
                                         name="email"
                                         value={formData.email}
-                                        onChange={handleChange}
-                                        required
+                                        readOnly
                                         className="w-full px-3.5 py-2.5 rounded-lg border border-seller-outline-variant bg-seller-surface font-seller-body text-sm text-seller-on-surface focus:outline-none focus:border-seller-primary"
                                     />
                                 </div>

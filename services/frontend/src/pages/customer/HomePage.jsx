@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+    AlertCircle,
     ArrowRight,
     Award,
     Backpack,
@@ -8,6 +9,7 @@ import {
     Feather,
     Footprints,
     Globe,
+    RefreshCw,
     ShieldCheck,
     SlidersHorizontal,
     Sparkles,
@@ -17,11 +19,7 @@ import {
 import CustomerLayout from "../../layouts/Customer/CustomerLayout";
 import ProductCard from "../../components/common/Customer/CustomerProductCard";
 import Pagination from "../../components/common/Customer/CustomerProductPagination";
-import {
-    HOME_MOCK_BRANDS,
-    HOME_MOCK_CATEGORIES,
-    HOME_MOCK_PRODUCTS,
-} from "../../api/Customer/HomeMockData";
+import homeApi, { getCategoryFilterKey } from "../../api/Customer/HomeApi";
 
 const CATEGORY_ICONS = {
     "vot-cau-long": Swords,
@@ -32,32 +30,93 @@ const CATEGORY_ICONS = {
 };
 
 const ITEMS_PER_PAGE = 4;
+const FEATURED_LIMIT = 4;
 
 export default function HomePage() {
+    const [summary, setSummary] = useState({
+        categoriesCount: 0,
+        brandsCount: 0,
+        productsCount: 0,
+    });
+    const [categories, setCategories] = useState([]);
+    const [brands, setBrands] = useState([]);
+    const [featuredProducts, setFeaturedProducts] = useState([]);
+    const [paginatedProducts, setPaginatedProducts] = useState([]);
     const [currentPage, setCurrentPage] = useState(1);
+    const [totalPages, setTotalPages] = useState(1);
+    const [totalProducts, setTotalProducts] = useState(0);
 
-    // Chỉ hiển thị danh mục, thương hiệu và sản phẩm đang active (dựa trên cột `is_active` và `status` trong DB)
-    const activeCategories = HOME_MOCK_CATEGORIES.filter((c) => c.is_active === 1);
-    const activeBrands = HOME_MOCK_BRANDS.filter((b) => b.is_active === 1);
-    const activeProducts = HOME_MOCK_PRODUCTS.filter((p) => p.status === "active");
-    const featuredProducts = activeProducts.filter((p) => p.is_featured === 1);
+    const [loading, setLoading] = useState(true);
+    const [productsLoading, setProductsLoading] = useState(false);
+    const [error, setError] = useState(null);
+    const [productsError, setProductsError] = useState(null);
+    const [retryPage, setRetryPage] = useState(1);
 
-    const totalPages = Math.max(1, Math.ceil(activeProducts.length / ITEMS_PER_PAGE));
-    const paginatedProducts = activeProducts.slice(
-        (currentPage - 1) * ITEMS_PER_PAGE,
-        currentPage * ITEMS_PER_PAGE
-    );
+    const loadHomeOverview = useCallback(async () => {
+        setLoading(true);
+        setError(null);
+        setProductsError(null);
 
-    const handlePageChange = (page) => {
-        if (page >= 1 && page <= totalPages) {
-            setCurrentPage(page);
+        try {
+            const data = await homeApi.getHomeOverview({
+                featuredLimit: FEATURED_LIMIT,
+                perPage: ITEMS_PER_PAGE,
+            });
+
+            setSummary(data.summary);
+            setCategories(data.categories);
+            setBrands(data.brands);
+            setFeaturedProducts(data.featuredProducts);
+            setPaginatedProducts(data.products.items);
+            setCurrentPage(data.products.pagination.currentPage);
+            setTotalPages(data.products.pagination.lastPage);
+            setTotalProducts(data.products.pagination.total);
+        } catch (err) {
+            setError(
+                err?.response?.data?.message ||
+                    err?.message ||
+                    "Không thể kết nối máy chủ để tải dữ liệu trang chủ."
+            );
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadHomeOverview();
+    }, [loadHomeOverview]);
+
+    const handlePageChange = async (page, force = false) => {
+        if (page < 1 || page > totalPages || (!force && page === currentPage)) return;
+
+        setProductsLoading(true);
+        setProductsError(null);
+        setRetryPage(page);
+
+        try {
+            const data = await homeApi.getActiveProducts({
+                page,
+                perPage: ITEMS_PER_PAGE,
+            });
+            setPaginatedProducts(data.items);
+            setCurrentPage(data.pagination.currentPage);
+            setTotalPages(data.pagination.lastPage);
+            setTotalProducts(data.pagination.total);
+        } catch (err) {
+            setProductsError(
+                err?.response?.data?.message ||
+                    err?.message ||
+                    "Không thể tải trang sản phẩm tiếp theo."
+            );
+        } finally {
+            setProductsLoading(false);
         }
     };
 
     return (
         <CustomerLayout>
             <div className="space-y-12">
-                {/* 1. Banner / Hero Section (nội dung giới thiệu tĩnh vì DB không có bảng banners) */}
+                {/* 1. Banner / Hero Section (nội dung giới thiệu tĩnh; 3 chỉ số lấy từ MySQL) */}
                 <section className="relative overflow-hidden rounded-2xl bg-[#1B2B4B] text-white border border-gray-200">
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center p-6 sm:p-10 lg:p-12">
                         <div className="lg:col-span-7 space-y-5">
@@ -106,19 +165,19 @@ export default function HomePage() {
                                 <div className="grid grid-cols-3 gap-3 mt-4 text-center">
                                     <div className="bg-white/10 rounded-xl p-3">
                                         <p className="text-lg font-bold text-white">
-                                            {activeCategories.length}
+                                            {loading ? "—" : summary.categoriesCount}
                                         </p>
                                         <p className="text-xs text-gray-300">Danh mục</p>
                                     </div>
                                     <div className="bg-white/10 rounded-xl p-3">
                                         <p className="text-lg font-bold text-white">
-                                            {activeBrands.length}
+                                            {loading ? "—" : summary.brandsCount}
                                         </p>
                                         <p className="text-xs text-gray-300">Thương hiệu</p>
                                     </div>
                                     <div className="bg-white/10 rounded-xl p-3">
                                         <p className="text-lg font-bold text-white">
-                                            {activeProducts.length}
+                                            {loading ? "—" : summary.productsCount}
                                         </p>
                                         <p className="text-xs text-gray-300">Sản phẩm</p>
                                     </div>
@@ -127,6 +186,29 @@ export default function HomePage() {
                         </div>
                     </div>
                 </section>
+
+                {/* Thông báo lỗi tổng nếu API không kết nối được */}
+                {error && !loading && (
+                    <section className="bg-white border border-red-200 rounded-2xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                        <div className="flex items-start gap-3">
+                            <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                            <div>
+                                <h2 className="font-bold text-[#1B2B4B] text-base">
+                                    Không thể tải dữ liệu trang chủ
+                                </h2>
+                                <p className="text-sm text-gray-600 mt-0.5">{error}</p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={loadHomeOverview}
+                            className="inline-flex items-center gap-2 bg-[#1B2B4B] hover:bg-[#142038] text-white text-sm font-medium px-4 py-2 rounded-xl transition shrink-0"
+                        >
+                            <RefreshCw className="w-4 h-4" />
+                            <span>Thử lại</span>
+                        </button>
+                    </section>
+                )}
 
                 {/* 2. Danh mục sản phẩm (bảng `categories`) */}
                 <section>
@@ -148,39 +230,60 @@ export default function HomePage() {
                         </Link>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                        {activeCategories.map((category) => {
-                            const IconComponent = CATEGORY_ICONS[category.slug] || Sparkles;
-                            return (
-                                <Link
-                                    key={category.id}
-                                    to={`/products?category=${category.filter_key}`}
-                                    className="group bg-white border border-gray-200 rounded-2xl p-5 flex flex-col justify-between hover:border-[#1B2B4B] hover:shadow-md transition"
+                    {loading ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                            {Array.from({ length: 5 }).map((_, index) => (
+                                <div
+                                    key={index}
+                                    className="bg-white border border-gray-200 rounded-2xl p-5 h-44 animate-pulse"
                                 >
-                                    <div>
-                                        <div className="w-11 h-11 rounded-xl bg-gray-100 group-hover:bg-[#1B2B4B] text-[#1B2B4B] group-hover:text-white flex items-center justify-center mb-4 transition">
-                                            <IconComponent className="w-5 h-5" />
+                                    <div className="w-11 h-11 rounded-xl bg-gray-200 mb-4" />
+                                    <div className="h-4 bg-gray-200 rounded w-3/4 mb-2" />
+                                    <div className="h-3 bg-gray-100 rounded w-full mb-1.5" />
+                                    <div className="h-3 bg-gray-100 rounded w-2/3" />
+                                </div>
+                            ))}
+                        </div>
+                    ) : categories.length === 0 ? (
+                        <div className="bg-white border border-gray-200 rounded-2xl p-8 text-center text-sm text-gray-500">
+                            Hiện chưa có danh mục sản phẩm nào đang hoạt động.
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                            {categories.map((category) => {
+                                const IconComponent =
+                                    CATEGORY_ICONS[category.slug] || Sparkles;
+                                return (
+                                    <Link
+                                        key={category.id}
+                                        to={`/products?category=${getCategoryFilterKey(category.slug)}`}
+                                        className="group bg-white border border-gray-200 rounded-2xl p-5 flex flex-col justify-between hover:border-[#1B2B4B] hover:shadow-md transition"
+                                    >
+                                        <div>
+                                            <div className="w-11 h-11 rounded-xl bg-gray-100 group-hover:bg-[#1B2B4B] text-[#1B2B4B] group-hover:text-white flex items-center justify-center mb-4 transition">
+                                                <IconComponent className="w-5 h-5" />
+                                            </div>
+                                            <h3 className="font-bold text-[#1B2B4B] text-base mb-1.5 group-hover:text-red-600 transition">
+                                                {category.name}
+                                            </h3>
+                                            <p className="text-xs text-gray-500 leading-relaxed line-clamp-2">
+                                                {category.description}
+                                            </p>
                                         </div>
-                                        <h3 className="font-bold text-[#1B2B4B] text-base mb-1.5 group-hover:text-red-600 transition">
-                                            {category.name}
-                                        </h3>
-                                        <p className="text-xs text-gray-500 leading-relaxed line-clamp-2">
-                                            {category.description}
-                                        </p>
-                                    </div>
 
-                                    <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs font-semibold text-[#1B2B4B]">
-                                        <span>Xem sản phẩm</span>
-                                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition" />
-                                    </div>
-                                </Link>
-                            );
-                        })}
-                    </div>
+                                        <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs font-semibold text-[#1B2B4B]">
+                                            <span>Xem sản phẩm</span>
+                                            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition" />
+                                        </div>
+                                    </Link>
+                                );
+                            })}
+                        </div>
+                    )}
                 </section>
 
                 {/* 3. Sản phẩm nổi bật (dựa trên cột `products.is_featured = 1` trong DB) */}
-                {featuredProducts.length > 0 && (
+                {(loading || featuredProducts.length > 0) && (
                     <section>
                         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
                             <div>
@@ -202,11 +305,30 @@ export default function HomePage() {
                             </Link>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                            {featuredProducts.slice(0, 4).map((product) => (
-                                <ProductCard key={product.id} product={product} />
-                            ))}
-                        </div>
+                        {loading ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                                {Array.from({ length: FEATURED_LIMIT }).map((_, index) => (
+                                    <div
+                                        key={index}
+                                        className="bg-white border border-gray-200 rounded-2xl overflow-hidden animate-pulse"
+                                    >
+                                        <div className="h-48 bg-gray-200" />
+                                        <div className="p-4 space-y-3">
+                                            <div className="h-3 bg-gray-200 rounded w-1/3" />
+                                            <div className="h-4 bg-gray-200 rounded w-5/6" />
+                                            <div className="h-4 bg-gray-200 rounded w-1/2" />
+                                            <div className="h-10 bg-gray-200 rounded-xl" />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                                {featuredProducts.map((product) => (
+                                    <ProductCard key={product.id} product={product} />
+                                ))}
+                            </div>
+                        )}
                     </section>
                 )}
 
@@ -223,37 +345,56 @@ export default function HomePage() {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                        {activeBrands.map((brand) => (
-                            <Link
-                                key={brand.id}
-                                to={`/products?brand=${brand.slug}`}
-                                className="group border border-gray-200 rounded-2xl p-5 bg-[#F8FAFC] hover:bg-white hover:border-[#1B2B4B] hover:shadow-sm transition flex flex-col justify-between"
-                            >
-                                <div>
-                                    <div className="flex items-center justify-between gap-2 mb-3">
-                                        <span className="text-lg font-bold text-[#1B2B4B] group-hover:text-red-600 transition">
-                                            {brand.name}
-                                        </span>
-                                        {brand.country && (
-                                            <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 bg-white border border-gray-200 px-2.5 py-1 rounded-full">
-                                                <Globe className="w-3 h-3 text-gray-400" />
-                                                {brand.country}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <p className="text-xs text-gray-600 leading-relaxed">
-                                        {brand.description}
-                                    </p>
+                    {loading ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            {Array.from({ length: 4 }).map((_, index) => (
+                                <div
+                                    key={index}
+                                    className="border border-gray-200 rounded-2xl p-5 bg-[#F8FAFC] h-36 animate-pulse"
+                                >
+                                    <div className="h-5 bg-gray-200 rounded w-1/2 mb-3" />
+                                    <div className="h-3 bg-gray-200 rounded w-full mb-1.5" />
+                                    <div className="h-3 bg-gray-200 rounded w-3/4" />
                                 </div>
+                            ))}
+                        </div>
+                    ) : brands.length === 0 ? (
+                        <div className="text-center py-6 text-sm text-gray-500">
+                            Hiện chưa có thương hiệu nào đang hiển thị.
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            {brands.map((brand) => (
+                                <Link
+                                    key={brand.id}
+                                    to={`/products?brand=${brand.slug}`}
+                                    className="group border border-gray-200 rounded-2xl p-5 bg-[#F8FAFC] hover:bg-white hover:border-[#1B2B4B] hover:shadow-sm transition flex flex-col justify-between"
+                                >
+                                    <div>
+                                        <div className="flex items-center justify-between gap-2 mb-3">
+                                            <span className="text-lg font-bold text-[#1B2B4B] group-hover:text-red-600 transition">
+                                                {brand.name}
+                                            </span>
+                                            {brand.country && (
+                                                <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 bg-white border border-gray-200 px-2.5 py-1 rounded-full">
+                                                    <Globe className="w-3 h-3 text-gray-400" />
+                                                    {brand.country}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-gray-600 leading-relaxed">
+                                            {brand.description}
+                                        </p>
+                                    </div>
 
-                                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#1B2B4B] group-hover:text-red-600 transition">
-                                    Khám phá {brand.name}
-                                    <ChevronRight className="w-3.5 h-3.5" />
-                                </span>
-                            </Link>
-                        ))}
-                    </div>
+                                    <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#1B2B4B] group-hover:text-red-600 transition">
+                                        Khám phá {brand.name}
+                                        <ChevronRight className="w-3.5 h-3.5" />
+                                    </span>
+                                </Link>
+                            ))}
+                        </div>
+                    )}
                 </section>
 
                 {/* 5. Sản phẩm đang bán (bảng `products` với status = 'active' + phân trang) */}
@@ -264,8 +405,9 @@ export default function HomePage() {
                                 Tất cả sản phẩm đang bán
                             </h2>
                             <p className="text-sm text-gray-500 mt-1">
-                                Hiển thị {paginatedProducts.length} / {activeProducts.length} sản phẩm
-                                đang có sẵn tại cửa hàng
+                                {loading
+                                    ? "Đang tải danh sách sản phẩm..."
+                                    : `Hiển thị ${paginatedProducts.length} / ${totalProducts} sản phẩm đang có sẵn tại cửa hàng`}
                             </p>
                         </div>
 
@@ -278,13 +420,49 @@ export default function HomePage() {
                         </Link>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                        {paginatedProducts.map((product) => (
-                            <ProductCard key={product.id} product={product} />
-                        ))}
-                    </div>
+                    {productsError && (
+                        <div className="mb-4 bg-white border border-red-200 rounded-2xl p-4 flex items-center justify-between gap-3 text-sm text-red-600">
+                            <span>{productsError}</span>
+                            <button
+                                type="button"
+                                onClick={() => handlePageChange(retryPage, true)}
+                                className="text-xs font-semibold text-[#1B2B4B] hover:underline shrink-0"
+                            >
+                                Thử lại
+                            </button>
+                        </div>
+                    )}
 
-                    {totalPages > 1 && (
+                    {loading || productsLoading ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                            {Array.from({ length: ITEMS_PER_PAGE }).map((_, index) => (
+                                <div
+                                    key={index}
+                                    className="bg-white border border-gray-200 rounded-2xl overflow-hidden animate-pulse"
+                                >
+                                    <div className="h-48 bg-gray-200" />
+                                    <div className="p-4 space-y-3">
+                                        <div className="h-3 bg-gray-200 rounded w-1/3" />
+                                        <div className="h-4 bg-gray-200 rounded w-5/6" />
+                                        <div className="h-4 bg-gray-200 rounded w-1/2" />
+                                        <div className="h-10 bg-gray-200 rounded-xl" />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    ) : paginatedProducts.length === 0 ? (
+                        <div className="bg-white border border-gray-200 rounded-2xl p-10 text-center text-sm text-gray-500">
+                            Hiện chưa có sản phẩm nào đang mở bán.
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                            {paginatedProducts.map((product) => (
+                                <ProductCard key={product.id} product={product} />
+                            ))}
+                        </div>
+                    )}
+
+                    {!loading && totalPages > 1 && (
                         <Pagination
                             currentPage={currentPage}
                             totalPages={totalPages}

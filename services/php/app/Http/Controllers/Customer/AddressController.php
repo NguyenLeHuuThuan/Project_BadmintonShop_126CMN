@@ -23,14 +23,15 @@ class AddressController extends Controller
     {
         $fields = $request->validate([
             'recipient_name' => ['required', 'string', 'max:100'],
+            'label' => ['sometimes', 'nullable', 'string', 'max:32'],
             'phone' => ['required', 'regex:/^(?:0|\+84)[1-9][0-9]{8}$/D'],
             'province' => ['required', 'string', 'max:100'],
-            'district' => ['required', 'string', 'max:100'],
             'ward' => ['required', 'string', 'max:100'],
             'street' => ['required', 'string', 'max:255'],
             'is_default' => ['required', 'boolean'],
         ], [
             'required' => 'Vui lòng điền trường này.',
+            'label.max' => 'Nhãn địa chỉ tối đa 32 ký tự.',
             'phone.regex' => 'Nhập số điện thoại Việt Nam bắt đầu bằng 0 hoặc +84.',
         ]);
 
@@ -86,7 +87,7 @@ class AddressController extends Controller
     private function list(Request $request)
     {
         return $this->addresses($request)->orderByDesc('is_default')->orderBy('id')
-            ->get(['id', 'recipient_name', 'phone', 'province', 'district', 'ward', 'street', 'is_default']);
+            ->get(['id', 'recipient_name', 'label', 'phone', 'province', 'ward', 'street', 'is_default']);
     }
 
     private function addresses(Request $request): Builder

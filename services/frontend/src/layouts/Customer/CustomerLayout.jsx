@@ -1,6 +1,7 @@
 import React from "react";
 import Header from "../../components/common/Customer/CustomerProductHeader";
 import Footer from "../../components/common/Customer/CustomerProductFooter";
+import ChatbotWidget from "../../components/chatbot/ChatbotWidget";
 
 export default function CustomerLayout({ children, account, cartQuantity }) {
     return (
@@ -10,6 +11,7 @@ export default function CustomerLayout({ children, account, cartQuantity }) {
                 {children}
             </main>
             <Footer />
+            <ChatbotWidget account={account} />
         </div>
     );
 }
