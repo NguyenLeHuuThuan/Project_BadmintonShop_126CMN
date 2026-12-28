@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import AdminLayout from '../../layouts/Admin/AdminLayout';
+import mockCustomers from './mockCustomers';
 
 const TAB_META = {
   customers: {
@@ -69,7 +70,7 @@ export default function AdminAccountsPage() {
   const activeTab = TAB_META[tabParam] ? tabParam : 'customers';
 
   // Dữ liệu sẽ được nạp từ Backend API sau (tạm để mảng rỗng)
-  const [customers, setCustomers] = useState([]);
+  const [customers, setCustomers] = useState(mockCustomers);
   const [sellers, setSellers] = useState([]);
   const [requests, setRequests] = useState([]);
   const [stores, setStores] = useState([]);
@@ -152,22 +153,120 @@ export default function AdminAccountsPage() {
       showToast(`Đã từ chối đơn đăng ký ${req.id}`);
     }
   };
-
+  // Mở form thêm khách hàng
+const handleAddCustomer = () => {
+    setEditingItem({
+        id: null,
+        name: '',
+        email: '',
+        phone: '',
+        status: 'active',
+        createdAt: new Date().toLocaleDateString('vi-VN'),
+    });
+};
   const handleSaveEdit = (e) => {
     e.preventDefault();
+
     if (!editingItem) return;
 
-    // TODO: Khi nối BE, gọi API PUT cập nhật thông tin
-    const updater = (prev) =>
-      prev.map((item) => (item.id === editingItem.id ? { ...editingItem } : item));
+    // Xử lý riêng tab khách hàng
+    if (activeTab === 'customers') {
+        const name = editingItem.name.trim();
+        const email = editingItem.email.trim().toLowerCase();
+        const phone = editingItem.phone.trim();
 
-    if (activeTab === 'customers') setCustomers(updater);
+        // Kiểm tra thông tin nhập
+        if (!name || !email || !phone) {
+            alert('Vui lòng nhập đầy đủ thông tin!');
+            return;
+        }
+
+        // Kiểm tra số điện thoại
+        if (!/^0\d{9}$/.test(phone)) {
+            alert('Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0!');
+            return;
+        }
+
+        // Kiểm tra trùng email
+        const emailExists = customers.some(
+            (customer) =>
+                customer.email.toLowerCase() === email &&
+                customer.id !== editingItem.id
+        );
+
+        if (emailExists) {
+            alert('Email này đã được sử dụng!');
+            return;
+        }
+
+        // Kiểm tra trùng số điện thoại
+        const phoneExists = customers.some(
+            (customer) =>
+                customer.phone === phone &&
+                customer.id !== editingItem.id
+        );
+
+        if (phoneExists) {
+            alert('Số điện thoại này đã được sử dụng!');
+            return;
+        }
+
+        const customerData = {
+            ...editingItem,
+            name,
+            email,
+            phone,
+        };
+
+        // Thêm khách hàng mới
+        if (editingItem.id === null) {
+            const maxId = customers.reduce((max, customer) => {
+                const number = Number(customer.id.replace('KH', ''));
+                return Math.max(max, number);
+            }, 0);
+
+            const newCustomer = {
+                ...customerData,
+                id: `KH${String(maxId + 1).padStart(3, '0')}`,
+            };
+
+            setCustomers((prev) => [newCustomer, ...prev]);
+
+            setSearch('');
+            setStatusFilter('all');
+
+            showToast('Thêm khách hàng thành công!');
+        } else {
+            // Cập nhật khách hàng
+            setCustomers((prev) =>
+                prev.map((customer) =>
+                    customer.id === editingItem.id
+                        ? customerData
+                        : customer
+                )
+            );
+
+            showToast('Cập nhật khách hàng thành công!');
+        }
+
+        setEditingItem(null);
+        return;
+    }
+
+    // Giữ nguyên xử lý người bán và cửa hàng
+    const updater = (prev) =>
+        prev.map((item) =>
+            item.id === editingItem.id
+                ? { ...editingItem }
+                : item
+        );
+
     if (activeTab === 'sellers') setSellers(updater);
     if (activeTab === 'stores') setStores(updater);
 
     setEditingItem(null);
     showToast(`Đã lưu thay đổi cho ${editingItem.id}`);
-  };
+};
 
   const meta = TAB_META[activeTab];
   const colSpan = activeTab === 'stores' || activeTab === 'requests' ? 8 : 7;
@@ -225,6 +324,18 @@ export default function AdminAccountsPage() {
         <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <h1 className="text-lg font-bold text-slate-900">{meta.title}</h1>
           <div className="flex flex-wrap items-center gap-2.5">
+          {activeTab === 'customers' && (
+    <button
+        type="button"
+        onClick={handleAddCustomer}
+        className="flex items-center gap-2 rounded-lg bg-blue-600
+                   px-4 py-2 text-sm font-semibold text-white
+                   transition-colors hover:bg-blue-700"
+    >
+        <span className="text-lg leading-none">+</span>
+        Thêm khách hàng
+    </button>
+)}
             <input
               type="text"
               value={search}
@@ -365,7 +476,9 @@ export default function AdminAccountsPage() {
           <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-base font-bold text-slate-900">
-                Xem / Sửa thông tin ({editingItem.id})
+                {activeTab === 'customers' && editingItem.id === null
+    ? 'Thêm khách hàng'
+    : `Xem / Sửa thông tin (${editingItem.id})`}
               </h2>
               <button
                 type="button"
@@ -481,7 +594,9 @@ export default function AdminAccountsPage() {
                   type="submit"
                   className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
                 >
-                  Lưu thay đổi
+                  {activeTab === 'customers' && editingItem.id === null
+    ? 'Thêm khách hàng'
+    : 'Lưu thay đổi'}
                 </button>
               </div>
             </form>
