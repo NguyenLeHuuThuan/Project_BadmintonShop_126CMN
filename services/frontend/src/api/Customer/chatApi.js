@@ -66,10 +66,22 @@ export const chatApi = {
         return data.data;
     },
 
-    sendMessage: async ({ message, sessionToken = null, mode = "auto" }) => {
+    sendMessage: async ({
+        message = "",
+        sessionToken = null,
+        mode = "auto",
+        imageBase64 = null,
+        imageMimeType = null,
+    }) => {
         const payload = { message, mode };
         if (sessionToken) {
             payload.session_token = sessionToken;
+        }
+        if (imageBase64) {
+            payload.image_base64 = imageBase64;
+            if (imageMimeType) {
+                payload.image_mime_type = imageMimeType;
+            }
         }
         const res = await mutateWithCsrf(() => http.post("/chat/messages", payload));
         return res.data;

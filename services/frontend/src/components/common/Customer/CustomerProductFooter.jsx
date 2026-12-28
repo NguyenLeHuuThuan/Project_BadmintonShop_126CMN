@@ -1,5 +1,4 @@
 import React from "react";
-import { MessageSquare } from "lucide-react";
 
 export default function Footer() {
     return (
@@ -52,14 +51,6 @@ export default function Footer() {
                     </div>
                 </div>
             </div>
-
-            <button
-                type="button"
-                className="fixed bottom-6 right-6 bg-red-600 hover:bg-red-700 text-white px-5 py-3 rounded-full shadow-lg flex items-center gap-2 text-sm font-medium z-50 transition"
-            >
-                <MessageSquare className="w-4 h-4" />
-                Hỗ trợ trực tuyến
-            </button>
         </footer>
     );
 }

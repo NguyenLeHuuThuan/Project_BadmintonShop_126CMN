@@ -11,7 +11,7 @@ Hệ thống Chatbot tư vấn cho **Shop Cầu Lông** (API `v1.1.0`) sử dụ
 Nếu chỉ gọi thẳng Cloud API (ChatGPT / Groq / Gemini), chatbot sẽ gặp 4 vấn đề lớn: **dễ bịa chính sách shop** (vì model không biết giá căng cước, số ngày bảo hành của riêng cửa hàng), **nguy cơ lộ dữ liệu nội bộ** (doanh thu, giá nhập, bảng lương, SĐT khách), **tốn chi phí/token lặp lại** cho những câu FAQ đơn giản và **tê liệt hoàn toàn** nếu mất mạng hoặc hết quota API.
 
 **Hybrid AI RAG** giải quyết triệt để bằng cách kết hợp 3 lớp:
-1. **RAG Local (0đ):** Tìm đúng đoạn kiến thức trong `docs/` ngay trên máy trước khi hỏi AI, ép AI trả lời theo tài liệu thật và trích dẫn `[Nguồn: ...]`.
+1. **RAG Local (0đ):** Tìm đúng đoạn kiến thức trong `docs/` ngay trên máy trước khi hỏi AI để trả lời sát chính sách và sản phẩm thực tế của shop (trả về mảng `sources` trong JSON response để debug/kiểm thử, còn văn bản hiển thị cho khách được làm sạch tự nhiên không lộ thẻ kỹ thuật).
 2. **Cổng khóa bảo mật ưu tiên tuyệt đối:** Mọi câu hỏi hoặc lịch sử trò chuyện chứa từ khóa nhạy cảm (`doanh thu`, `giá nhập`, `nội bộ`...) bị khóa cứng tại **Local**, không bao giờ đẩy lên Cloud.
 3. **Định tuyến lai & Tự động Fallback:** Câu FAQ ngắn có nguồn rõ ràng xử lý ở Local (0đ); câu tư vấn sâu đẩy sang Cloud (nếu bật) để văn phong mượt hơn; nếu Cloud lỗi/timeout hoặc máy chưa cài model tự train, hệ thống tự chuyển sang model dự phòng mà không sập API.
 
@@ -22,6 +22,10 @@ Khách nhắn trên Web
         │
         ▼
   POST /api/chat  (api_server.py - cổng 8001)
+        │
+        ├──► [Tùy chọn nếu có ảnh] Vision 2 bước: CLOUD_VISION_MODEL (qwen/qwen3.8-27b)
+        │                          → trích xuất từ khóa ghép vào RAG Local
+        │                          → nếu thiếu CLOUD_API_KEY / mode=local / lỗi: fallback thân thiện (không 500)
         │
         ├──► Local RAG: bge-m3 + ChromaDB (./chroma_db, top_k=3, min_similarity=0.45)
         └──► SQLite Memory: đọc ghi nhớ dài hạn (memory.db, chế độ WAL, timeout=5.0s)
@@ -36,7 +40,7 @@ Khách nhắn trên Web
         │
         ├──[LOCAL: mode=local, chưa bật Cloud, hoặc FAQ score >= 0.58]─────────┐
         │                                                                      ▼
-        └──[CLOUD: mode=cloud, tư vấn sâu, hoặc ngoài docs/]             Gọi Local LLM
+        └──[CLOUD: mode=cloud, tư vấn sâu, có Vision hoặc ngoài docs/]   Gọi Local LLM
                 │                                                        (tro-ly-it)
                 ▼                                                              │
           Ẩn memory (mặc định SEND_MEMORY_TO_CLOUD=false)        ┌──[NotFoundError]──┐
@@ -44,16 +48,16 @@ Khách nhắn trên Web
           (Email, API Key, SĐT VN cả +84/dấu cách/chấm/gạch)     │      Fallback sang Local dự phòng
                 │                                                │      (LOCAL_FALLBACK_MODEL=qwen2.5:3b)
                 ▼                                                │                   │
-          Gọi Cloud LLM (timeout=25.0s)                          └───────────────────┤
-                │                                                                    │
-                ├──[Lỗi / 401 / Rate-limit / Timeout]──► logging.warning (che PII) ──┘
-                │                                         & tăng FALLBACK_TO_LOCAL
+          Gọi Cloud LLM chính (CLOUD_MODEL, max_tokens=550)      └───────────────────┤
+                ├──[Lỗi Cloud chính]──► Cloud phụ (CLOUD_FALLBACK_MODEL)             │
+                ├──[Lỗi cả 2 Cloud / Timeout]──► logging.warning (che PII) ──────────┘
+                │                                 & tăng FALLBACK_TO_LOCAL
                 ▼ [Thành công]
-        clean_model_output() — xóa <think>...</think> & thẻ nội bộ ([ghi_nho]...),
-                               GIỮ NGUYÊN trích dẫn [Nguồn: ...]
+        clean_model_output() — xóa <think>...</think>, thẻ nội bộ ([ghi_nho]...),
+                               thẻ [Nguồn: ...], câu mở đầu máy móc & ký tự Markdown thô
                 │
                 ▼
-        Trả JSON Response: answer, route, model_used, reason, best_rag_score, sources, latency_s
+        Trả JSON Response: answer, route, model_used, reason, best_rag_score, sources, latency_s (+ vision_analysis nếu có)
 ```
 
 ### So sánh 2 lựa chọn chạy Local trên máy thành viên
@@ -75,7 +79,7 @@ Khách nhắn trên Web
 | `api_server.py` | FastAPI server `v1.1.0`: mở REST API cổng `8001` (tách biệt với Laravel API cổng `8000`), validate Pydantic (`422`), bắt `APIConnectionError`/`NotFoundError` (`503`), cấu hình `CORS_ORIGINS`. |
 | `setup_ai.bat` | Script cài đặt tự động 1 chạm trên Windows (tạo `.venv`, cài thư viện, tạo `.env`, tải `bge-m3`, chọn nhánh model `[1]` hoặc `[2]`). |
 | `start_ai.bat` | Script bật nhanh Uvicorn API Server tại `http://localhost:8001` (tự ưu tiên `.venv\Scripts\python.exe`). |
-| `.env.example` | File mẫu gồm đủ 9 biến môi trường thực tế (an toàn để commit lên Git). |
+| `.env.example` | File mẫu gồm đủ 13 biến môi trường thực tế (an toàn để commit lên Git, `CLOUD_API_KEY=` để trống). |
 | `requirements.txt` | 5 thư viện Python trực tiếp đã ghim phiên bản chuẩn (`fastapi==0.168.5`, `uvicorn==0.58.0`, `openai==3.76.1`, `chromadb==1.5.9`, `python-dotenv==1.2.4`). |
 | `.gitignore` | Chặn commit `.env`, `.venv/`, `__pycache__/`, `*.pyc`, `chroma_db/`, `memory.db*`, `*.gguf`. |
 | `.env`, `.venv/`, `chroma_db/`, `memory.db` | Các file/thư mục tự tạo trên máy từng thành viên — **không commit lên Git**. |
@@ -113,10 +117,10 @@ Script sẽ tự động làm lần lượt 4 việc:
 
 **Bước 3: *(Tùy chọn)* Cấu hình Cloud API trong `.env`**
 
-- **Nếu chỉ chạy 100% Local (không có API key):** Không bắt buộc điền key — `.env.example` đã để trống sẵn `CLOUD_API_KEY=`, nên server tự chạy 100% Local đầy đủ chức năng (có thể để trống thêm `CLOUD_BASE_URL=` cho gọn).
-- **Nếu muốn bật nhánh Cloud:** Mở `.env`, điền `CLOUD_BASE_URL`, `CLOUD_API_KEY` (API key thật của bạn — **tuyệt đối không gửi lên Git**) và `CLOUD_MODEL`.
+- **Nếu chỉ chạy 100% Local (không có API key):** Không bắt buộc điền key — `.env.example` đã để trống sẵn `CLOUD_API_KEY=`, nên server tự chạy 100% Local đầy đủ chức năng chat chữ (tính năng gửi ảnh trả phản hồi hướng dẫn thân thiện, không lỗi `500`).
+- **Nếu muốn bật nhánh Cloud & Vision:** Mở `.env`, điền `CLOUD_BASE_URL`, `CLOUD_API_KEY` (API key thật của bạn — **tuyệt đối không gửi lên Git**), và tùy chỉnh các biến `CLOUD_MODEL`, `CLOUD_FALLBACK_MODEL`, `CLOUD_VISION_MODEL`, `CLOUD_MAX_TOKENS` nếu cần.
 
-Chi tiết toàn bộ **9 biến môi trường** thực tế trong `.env.example`:
+Chi tiết toàn bộ **13 biến môi trường** thực tế trong `.env.example`:
 
 | Biến môi trường | Mặc định trong code | Ghi chú |
 | :--- | :--- | :--- |
@@ -125,8 +129,12 @@ Chi tiết toàn bộ **9 biến môi trường** thực tế trong `.env.exampl
 | `LOCAL_LLM_MODEL` | `tro-ly-it` | Model Local ưu tiên (bí danh model tự train) |
 | `LOCAL_FALLBACK_MODEL` | `qwen2.5:3b` | Model Local dự phòng khi thiếu `LOCAL_LLM_MODEL` |
 | `CLOUD_BASE_URL` | *(rỗng)* | `.env.example` đặt mẫu Groq: `https://api.groq.com/openai/v1` |
-| `CLOUD_API_KEY` | *(rỗng)* | `.env.example` đã để trống sẵn — điền API key thật nếu muốn bật Cloud |
-| `CLOUD_MODEL` | `llama-3.3-70b-versatile` | Để trống dòng này hàm `_get_env()` sẽ tự dùng giá trị mặc định |
+| `CLOUD_API_KEY` | *(rỗng)* | `.env.example` để trống sẵn — điền API key thật nếu muốn bật Cloud & Vision |
+| `CLOUD_MODEL` | `openai/gpt-oss-120b` | Model Cloud chính cho câu hỏi văn bản phức tạp |
+| `CLOUD_FALLBACK_MODEL` | `openai/gpt-oss-20b` | Model Cloud dự phòng khi `CLOUD_MODEL` lỗi (trước khi fallback về Local) |
+| `CLOUD_VISION_MODEL` | `qwen/qwen3.8-27b` | Model Cloud đa phương thức dùng cho nhận diện ảnh (dùng chung `CLOUD_BASE_URL`/`CLOUD_API_KEY`) |
+| `CLOUD_MAX_TOKENS` | `550` | Giới hạn token đầu ra tối đa khi gọi Cloud LLM (tối thiểu `100`) |
+| `LOCAL_VISION_MODEL` | *(rỗng)* | Biến chừa sẵn cho mở rộng Vision Local về sau (để trống để không tải model nặng) |
 | `SEND_MEMORY_TO_CLOUD` | `false` | `false`: ẩn dữ liệu `memory.db` khi gửi Cloud; `true`: gửi kèm |
 | `CORS_ORIGINS` | `http://localhost:3000,http://localhost:5173,http://127.0.0.1:5500,http://localhost:5200` | Danh sách origin Frontend được phép gọi API (không chứa `*` sẽ tự bật `allow_credentials=True`) |
 
@@ -216,8 +224,8 @@ Base URL mặc định khi chạy local: **`http://localhost:8001`** *(tách bi�
 
 | Method | Endpoint | Chức năng | Mã lỗi cần xử lý |
 | :---: | :--- | :--- | :--- |
-| `GET` | `/health` | Kiểm tra trạng thái server, `local_model`, `local_fallback_model`, `embed_model`, `cloud_model`, `indexed_chunks` và `session_stats` | — |
-| `POST` | `/api/chat` | Gửi câu hỏi tới trợ lý Hybrid AI RAG | `422` (rỗng/khoảng trắng), `503` (Ollama tắt/thiếu model), `500` |
+| `GET` | `/health` | Kiểm tra trạng thái server, `local_model`, `local_fallback_model`, `embed_model`, `cloud_model`, `cloud_fallback_model`, `cloud_vision_model`, `cloud_max_tokens`, `indexed_chunks` và `session_stats` | — |
+| `POST` | `/api/chat` | Gửi câu hỏi văn bản và/hoặc ảnh sản phẩm tới trợ lý Hybrid AI RAG | `422` (rỗng cả chữ lẫn ảnh, sai MIME hoặc ảnh > 3.5MB), `503` (Ollama tắt/thiếu model), `500` |
 | `POST` | `/api/reindex` | Quét lại `docs/`, cập nhật ChromaDB và trả `deleted_stale_chunks` | `503` (Ollama tắt/thiếu `bge-m3`) |
 | `GET` | `/api/memories` | Liệt kê toàn bộ trí nhớ dài hạn trong `memory.db` (mới nhất trước) | — |
 | `POST` | `/api/memories` | Thêm mới hoặc ghi đè 1 mục ghi nhớ `{ key, value }` | `422` (`key`/`value` rỗng hoặc toàn khoảng trắng) |
@@ -233,16 +241,19 @@ Base URL mặc định khi chạy local: **`http://localhost:8001`** *(tách bi�
     { "role": "user", "content": "Chào shop, mình muốn hỏi chọn vợt cho người mới." },
     { "role": "assistant", "content": "Chào bạn! Bạn thường đánh đơn hay đánh đôi?" }
   ],
-  "mode": "auto"
+  "mode": "auto",
+  "product_context": "- [ID: 1] Vợt cầu lông Yonex Astrox 100ZZ Kurenai | Giá: 4.450.000 VNĐ | Còn hàng (18)",
+  "image_base64": null,
+  "image_mime_type": null
 }
 ```
 
 **Response (`200 OK`):**
 ```json
 {
-  "answer": "Với người mới chơi và cổ tay yếu, bạn nên chọn:\n- Trọng lượng 4U (80–84g) hoặc 5U (75–79g)... [Nguồn: cam_nang_chon_vot.md]",
+  "answer": "Với người mới chơi và cổ tay yếu, bạn nên chọn:\n- Trọng lượng 4U (80–84g) hoặc 5U (75–79g) để dễ xoay trở và đỡ mỏi tay.",
   "route": "CLOUD",
-  "model_used": "llama-3.3-70b-versatile",
+  "model_used": "openai/gpt-oss-120b",
   "reason": "Yêu cầu tư vấn/so sánh phức tạp -> dùng Cloud",
   "best_rag_score": 0.784,
   "sources": [
@@ -254,15 +265,19 @@ Base URL mặc định khi chạy local: **`http://localhost:8001`** *(tách bi�
 
 | Trường | Kiểu | Giải thích |
 | :--- | :--- | :--- |
-| `message` *(req)* | `string` | Câu hỏi hiện tại của khách (không được rỗng hoặc toàn khoảng trắng). |
+| `message` *(req)* | `string` | Câu hỏi hiện tại của khách (có thể để trống nếu gửi kèm `image_base64`). |
 | `history` *(req)* | `array` | Danh sách `{ role: "user" \| "assistant", content: string }` **trước** câu hỏi hiện tại (tránh bị lặp). Backend lấy tối đa 6 tin gần nhất (`history[-6:]`). |
 | `mode` *(req)* | `string` | `"auto"` (mặc định), `"local"` hoặc `"cloud"`. |
-| `answer` *(res)* | `string` | Câu trả lời đã xóa `<think>...</think>` và thẻ nội bộ, giữ nguyên `[Nguồn: ...]`. |
+| `product_context` *(opt)* | `string \| null` | Danh sách sản phẩm thực tế từ MySQL do Laravel gửi sang (tối đa `6000` ký tự). |
+| `image_base64` *(opt)* | `string \| null` | Data URI (`data:image/...;base64,...`) hoặc chuỗi base64 thuần (`jpeg`/`png`/`webp`, tối đa `3.5MB`). Nếu chưa có `CLOUD_API_KEY`, chọn `local` hoặc Vision lỗi, server trả phản hồi hướng dẫn thân thiện (không lỗi `500`). |
+| `image_mime_type` *(opt)* | `string \| null` | Bắt buộc nếu `image_base64` là chuỗi base64 thuần (`image/jpeg`, `image/png`, `image/webp`). |
+| `answer` *(res)* | `string` | Câu trả lời tự nhiên đã xóa `<think>...</think>`, thẻ nội bộ, `[Nguồn: ...]` và ký tự Markdown thô. |
 | `route` *(res)* | `string` | Luồng thực tế đã xử lý: `"LOCAL"` hoặc `"CLOUD"`. |
-| `model_used` *(res)* | `string` | Tên model thực tế đã sinh câu trả lời (vd: `tro-ly-it`, `qwen2.5:3b` hoặc model Cloud). |
+| `model_used` *(res)* | `string` | Tên model thực tế đã sinh câu trả lời (vd: `tro-ly-it`, `qwen2.5:3b`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b` hoặc `qwen/qwen3.8-27b`). |
 | `reason` *(res)* | `string` | Lý do định tuyến / khóa bảo mật / ghi chú Fallback. |
 | `best_rag_score` *(res)* | `number` | Điểm Cosine Similarity cao nhất (`0.0` nếu kho rỗng). |
-| `sources` *(res)* | `array` | Các chunk đạt `min_similarity >= 0.45`, mỗi phần tử gồm `{ source, score }`. |
+| `sources` *(res)* | `array` | Các chunk đạt `min_similarity >= 0.45`, mỗi phần tử gồm `{ source, score }` (giữ lại trong JSON để debug/kiểm thử; ẩn trên UI khách). |
+| `vision_analysis` *(res, opt)* | `object` | Thông tin nhận diện ảnh (`product_type`, `brand`, `model_name`, `appearance`, `condition`, `summary`, `search_keywords`) — chỉ xuất hiện khi Vision xử lý thành công. |
 | `latency_s` *(res)* | `number` | Tổng thời gian xử lý (giây). |
 
 ### Code JavaScript `fetch` mẫu (dán trực tiếp vào bong bóng chat Web)

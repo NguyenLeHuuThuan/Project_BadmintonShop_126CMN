@@ -375,4 +375,393 @@ class ChatApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'offline');
     }
+
+    public function test_image_with_text_forwards_base64_and_matches_mysql_products_via_vision_analysis(): void
+    {
+        config(['services.fastapi.url' => 'http://ai-test.local:8001']);
+        [$astrox] = $this->seedCatalog();
+        $user = User::factory()->create();
+        $tinyPngDataUri = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
+
+        $capturedPayload = null;
+        Http::fake([
+            'http://ai-test.local:8001/api/chat' => function (HttpRequest $request) use (&$capturedPayload) {
+                $capturedPayload = $request->data();
+
+                return Http::response([
+                    'answer' => 'Trong ảnh là vợt Yonex Astrox 100ZZ Kurenai. Shop hiện có sẵn với giá 4.450.000 VNĐ.',
+                    'route' => 'CLOUD',
+                    'model_used' => 'qwen/qwen3.8-27b',
+                    'reason' => 'Có kết quả nhận diện ảnh Vision',
+                    'best_rag_score' => 0.78,
+                    'sources' => [['source' => 'cam_nang_chon_vot.md', 'score' => 0.78]],
+                    'latency_s' => 2.1,
+                    'vision_analysis' => [
+                        'product_type' => 'vợt cầu lông',
+                        'brand' => 'Yonex',
+                        'model_name' => 'Astrox 100ZZ Kurenai',
+                        'appearance' => 'Màu đỏ đen',
+                        'condition' => 'nguyên vẹn',
+                        'summary' => 'Vợt cầu lông Yonex Astrox 100ZZ màu Kurenai.',
+                        'search_keywords' => 'Yonex Astrox 100ZZ Kurenai vợt tấn công',
+                    ],
+                ], 200);
+            },
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $response = $this->postJson('/api/chat/messages', [
+            'message' => 'Mẫu trong ảnh bên shop có bán không?',
+            'mode' => 'auto',
+            'image_base64' => $tinyPngDataUri,
+            'image_mime_type' => 'image/png',
+        ])->assertOk();
+
+        $this->assertSame($tinyPngDataUri, $capturedPayload['image_base64'] ?? null);
+        $this->assertSame('image/png', $capturedPayload['image_mime_type'] ?? null);
+        $this->assertArrayHasKey('product_context', $capturedPayload);
+        $this->assertSame($astrox->id, $response->json('data.assistant_message.metadata.recommended_products.0.id'));
+        $this->assertTrue((bool) $response->json('data.user_message.metadata.has_image'));
+        $this->assertFalse((bool) $response->json('data.user_message.metadata.is_image_only'));
+        $this->assertSame($tinyPngDataUri, $response->json('data.user_message.metadata.image_data_url'));
+    }
+
+    public function test_image_only_message_succeeds_without_text(): void
+    {
+        config(['services.fastapi.url' => 'http://ai-test.local:8001']);
+        $this->seedCatalog();
+        $user = User::factory()->create();
+        $tinyJpegDataUri = 'data:image/jpeg;base64,'.base64_encode('fake-jpeg-bytes');
+
+        $capturedPayload = null;
+        Http::fake([
+            'http://ai-test.local:8001/api/chat' => function (HttpRequest $request) use (&$capturedPayload) {
+                $capturedPayload = $request->data();
+
+                return Http::response([
+                    'answer' => 'Mình nhận thấy đôi giày Yonex Power Cushion 65Z3.',
+                    'route' => 'CLOUD',
+                    'model_used' => 'qwen/qwen3.8-27b',
+                    'sources' => [],
+                    'latency_s' => 1.9,
+                    'vision_analysis' => [
+                        'product_type' => 'giày cầu lông',
+                        'brand' => 'Yonex',
+                        'model_name' => '65Z3',
+                        'search_keywords' => 'giày cầu lông Yonex 65Z3',
+                    ],
+                ], 200);
+            },
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $response = $this->postJson('/api/chat/messages', [
+            'message' => '',
+            'mode' => 'cloud',
+            'image_base64' => $tinyJpegDataUri,
+        ])->assertOk();
+
+        $this->assertSame('', $capturedPayload['message'] ?? null);
+        $this->assertSame($tinyJpegDataUri, $capturedPayload['image_base64'] ?? null);
+        $this->assertTrue((bool) $response->json('data.user_message.metadata.is_image_only'));
+        $this->assertSame('Tìm kiếm sản phẩm bằng hình ảnh', $response->json('data.session.title'));
+        $this->assertDatabaseCount('chat_sessions', 1);
+        $this->assertDatabaseCount('chat_messages', 2);
+    }
+
+    public function test_image_validation_rejects_empty_both_invalid_mime_and_oversized_image(): void
+    {
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/chat/messages', [
+            'message' => '   ',
+        ])->assertStatus(422);
+
+        $this->postJson('/api/chat/messages', [
+            'message' => 'Xem ảnh này',
+            'image_base64' => 'data:image/gif;base64,'.base64_encode('gif'),
+        ])->assertStatus(422);
+
+        $this->postJson('/api/chat/messages', [
+            'message' => 'Xem ảnh thuần thiếu mime',
+            'image_base64' => base64_encode('raw-image-bytes'),
+        ])->assertStatus(422);
+
+        $oversized = 'data:image/jpeg;base64,'.base64_encode(str_repeat('A', 3_700_000));
+        $this->postJson('/api/chat/messages', [
+            'message' => 'Ảnh quá lớn',
+            'image_base64' => $oversized,
+        ])->assertStatus(422);
+    }
+
+    public function test_image_in_local_mode_returns_friendly_200_response(): void
+    {
+        config(['services.fastapi.url' => 'http://ai-test.local:8001']);
+        $user = User::factory()->create();
+        $tinyPngDataUri = 'data:image/png;base64,'.base64_encode('png');
+
+        Http::fake([
+            'http://ai-test.local:8001/api/chat' => Http::response([
+                'answer' => 'Hiện mình đang ở chế độ Nhanh (Nội bộ) nên chưa xem trực tiếp được hình ảnh. Bạn nhắn tên hãng hoặc mô tả ngắn để mình hỗ trợ ngay nhé.',
+                'route' => 'LOCAL',
+                'model_used' => 'tro-ly-it',
+                'reason' => 'Chế độ Local không hỗ trợ đọc ảnh trực tiếp',
+                'best_rag_score' => 0.0,
+                'sources' => [],
+                'vision_analysis' => null,
+                'latency_s' => 0.05,
+            ], 200),
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/chat/messages', [
+            'message' => '',
+            'mode' => 'local',
+            'image_base64' => $tinyPngDataUri,
+        ])->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.assistant_message.metadata.route', 'LOCAL');
+    }
+
+    public function test_multi_category_query_groups_catalog_and_syncs_exact_cards_per_group(): void
+    {
+        config(['services.fastapi.url' => 'http://ai-test.local:8001']);
+        $racketCat = Category::create(['name' => 'Vợt cầu lông', 'slug' => 'vot-cau-long']);
+        $shoeCat = Category::create(['name' => 'Giày cầu lông', 'slug' => 'giay-cau-long']);
+        Category::create(['name' => 'Bao vợt & Balo', 'slug' => 'bao-vot-balo']);
+        $accessoryCat = Category::create(['name' => 'Phụ kiện cầu lông', 'slug' => 'phu-kien-cau-long']);
+
+        $yonex = Brand::create(['name' => 'Yonex', 'slug' => 'yonex']);
+        $victor = Brand::create(['name' => 'Victor', 'slug' => 'victor']);
+        $lining = Brand::create(['name' => 'Li-Ning', 'slug' => 'li-ning']);
+
+        $astrox = Product::create([
+            'category_id' => $racketCat->id,
+            'brand_id' => $yonex->id,
+            'name' => 'Vợt cầu lông Yonex Astrox 100ZZ Kurenai',
+            'slug' => 'vot-astrox-100zz',
+            'sku' => 'YNX-100ZZ',
+            'base_price' => 4690000,
+            'sale_price' => 4450000,
+            'stock_quantity' => 18,
+            'status' => 'active',
+        ]);
+        $nanoflare = Product::create([
+            'category_id' => $racketCat->id,
+            'brand_id' => $yonex->id,
+            'name' => 'Vợt cầu lông Yonex Nanoflare 1000Z',
+            'slug' => 'vot-nanoflare-1000z',
+            'sku' => 'YNX-1000Z',
+            'base_price' => 4550000,
+            'sale_price' => 4290000,
+            'stock_quantity' => 12,
+            'status' => 'active',
+        ]);
+        Product::create([
+            'category_id' => $racketCat->id,
+            'brand_id' => $lining->id,
+            'name' => 'Vợt cầu lông Li-Ning Halbertec 8000',
+            'slug' => 'vot-halbertec-8000',
+            'sku' => 'LN-HBT8000',
+            'base_price' => 3850000,
+            'sale_price' => 3650000,
+            'stock_quantity' => 20,
+            'status' => 'active',
+        ]);
+        Product::create([
+            'category_id' => $racketCat->id,
+            'brand_id' => $victor->id,
+            'name' => 'Vợt cầu lông Victor Thruster Ryuga II',
+            'slug' => 'vot-ryuga-ii',
+            'sku' => 'VIC-RYUGA2',
+            'base_price' => 3490000,
+            'stock_quantity' => 15,
+            'status' => 'active',
+        ]);
+
+        $shoeYonex = Product::create([
+            'category_id' => $shoeCat->id,
+            'brand_id' => $yonex->id,
+            'name' => 'Giày cầu lông Yonex Power Cushion 65Z3',
+            'slug' => 'giay-65z3',
+            'sku' => 'YNX-65Z3',
+            'base_price' => 2850000,
+            'sale_price' => 2690000,
+            'stock_quantity' => 30,
+            'status' => 'active',
+        ]);
+        $shoeVictor = Product::create([
+            'category_id' => $shoeCat->id,
+            'brand_id' => $victor->id,
+            'name' => 'Giày cầu lông Victor A970 NitroLite',
+            'slug' => 'giay-a970',
+            'sku' => 'VIC-A970',
+            'base_price' => 2450000,
+            'sale_price' => 2290000,
+            'stock_quantity' => 2,
+            'status' => 'active',
+        ]);
+        $stringCombo = Product::create([
+            'category_id' => $accessoryCat->id,
+            'brand_id' => $yonex->id,
+            'name' => 'Combo 10 bộ cước đan vợt Yonex BG65 Titanium',
+            'slug' => 'cuoc-bg65ti',
+            'sku' => 'YNX-BG65TI',
+            'base_price' => 1350000,
+            'sale_price' => 1250000,
+            'stock_quantity' => 4,
+            'status' => 'active',
+        ]);
+
+        $capturedPayload = null;
+        Http::fake([
+            'http://ai-test.local:8001/api/chat' => function (HttpRequest $request) use (&$capturedPayload) {
+                $capturedPayload = $request->data();
+
+                return Http::response([
+                    'answer' => "Gợi ý đúng 2 mẫu mỗi nhóm đang có hàng:\n"
+                        ."Vợt cao cấp nhất:\n"
+                        ."- Vợt cầu lông Yonex Astrox 100ZZ Kurenai (4.450.000 VNĐ)\n"
+                        ."- Vợt cầu lông Yonex Nanoflare 1000Z (4.290.000 VNĐ)\n"
+                        ."Balo: Hiện shop chưa có sẵn balo trong kho. Bạn nên ưu tiên ngăn cách nhiệt và chất liệu chống thấm.\n"
+                        ."Giày sân bê tông:\n"
+                        ."- Giày cầu lông Yonex Power Cushion 65Z3 (2.690.000 VNĐ)\n"
+                        ."- Giày cầu lông Victor A970 NitroLite (2.290.000 VNĐ)",
+                    'route' => 'CLOUD',
+                    'model_used' => 'qwen/qwen3.8-27b',
+                    'sources' => [],
+                    'latency_s' => 1.5,
+                ], 200);
+            },
+        ]);
+
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $response = $this->postJson('/api/chat/messages', [
+            'message' => 'Bây giờ tôi sẽ chọn các phụ kiện từ vợt (hàng cao cấp nhất), Balo (loại rẻ trung bình...), giày phù hợp cho sân bê tông và đưa ra duy nhất 2 sản phẩm cho mỗi điều kiện',
+        ])->assertOk();
+
+        $ctx = (string) ($capturedPayload['product_context'] ?? '');
+        $this->assertStringContainsString('Tối đa 2 sản phẩm', $ctx);
+        $this->assertStringContainsString('[Nhóm: Vợt cầu lông (sắp xếp ưu tiên cao cấp/giá cao nhất trước)]', $ctx);
+        $this->assertStringContainsString('[Nhóm: Bao vợt & Balo]', $ctx);
+        $this->assertStringContainsString('chưa có sản phẩm nào đang bán', $ctx);
+        $this->assertStringContainsString('[Nhóm: Giày cầu lông', $ctx);
+        $this->assertStringNotContainsString('BG65 Titanium', $ctx);
+        $this->assertLessThan(
+            strpos($ctx, 'Nanoflare 1000Z'),
+            strpos($ctx, 'Astrox 100ZZ Kurenai')
+        );
+
+        $recommended = $response->json('data.assistant_message.metadata.recommended_products');
+        $this->assertCount(4, $recommended);
+        $this->assertSame(
+            [$astrox->id, $nanoflare->id, $shoeYonex->id, $shoeVictor->id],
+            array_column($recommended, 'id')
+        );
+        $this->assertNotContains($stringCombo->id, array_column($recommended, 'id'));
+    }
+
+    public function test_requested_limit_caps_cards_even_if_ai_mentions_more_products(): void
+    {
+        config(['services.fastapi.url' => 'http://ai-test.local:8001']);
+        $racketCat = Category::create(['name' => 'Vợt cầu lông', 'slug' => 'vot-cau-long']);
+        $yonex = Brand::create(['name' => 'Yonex', 'slug' => 'yonex']);
+        $lining = Brand::create(['name' => 'Li-Ning', 'slug' => 'li-ning']);
+
+        $astrox = Product::create([
+            'category_id' => $racketCat->id,
+            'brand_id' => $yonex->id,
+            'name' => 'Vợt cầu lông Yonex Astrox 100ZZ Kurenai',
+            'slug' => 'vot-100zz',
+            'sku' => 'YNX-100ZZ',
+            'base_price' => 4450000,
+            'stock_quantity' => 5,
+            'status' => 'active',
+        ]);
+        $nanoflare = Product::create([
+            'category_id' => $racketCat->id,
+            'brand_id' => $yonex->id,
+            'name' => 'Vợt cầu lông Yonex Nanoflare 1000Z',
+            'slug' => 'vot-1000z',
+            'sku' => 'YNX-1000Z',
+            'base_price' => 4290000,
+            'stock_quantity' => 5,
+            'status' => 'active',
+        ]);
+        Product::create([
+            'category_id' => $racketCat->id,
+            'brand_id' => $lining->id,
+            'name' => 'Vợt cầu lông Li-Ning Halbertec 8000',
+            'slug' => 'vot-hbt8000',
+            'sku' => 'LN-8000',
+            'base_price' => 3650000,
+            'stock_quantity' => 5,
+            'status' => 'active',
+        ]);
+
+        Http::fake([
+            'http://ai-test.local:8001/api/chat' => Http::response([
+                'answer' => 'Bạn có thể xem Yonex Astrox 100ZZ Kurenai, Yonex Nanoflare 1000Z hoặc Li-Ning Halbertec 8000.',
+                'route' => 'CLOUD',
+                'model_used' => 'qwen/qwen3.8-27b',
+                'sources' => [],
+                'latency_s' => 1.0,
+            ], 200),
+        ]);
+
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $response = $this->postJson('/api/chat/messages', [
+            'message' => 'Gợi ý duy nhất 2 mẫu vợt cao cấp nhất',
+        ])->assertOk();
+
+        $recommended = $response->json('data.assistant_message.metadata.recommended_products');
+        $this->assertCount(2, $recommended);
+        $this->assertSame([$astrox->id, $nanoflare->id], array_column($recommended, 'id'));
+    }
+
+    public function test_out_of_stock_category_with_generic_answer_returns_empty_cards(): void
+    {
+        config(['services.fastapi.url' => 'http://ai-test.local:8001']);
+        $racketCat = Category::create(['name' => 'Vợt cầu lông', 'slug' => 'vot-cau-long']);
+        Category::create(['name' => 'Bao vợt & Balo', 'slug' => 'bao-vot-balo']);
+        $yonex = Brand::create(['name' => 'Yonex', 'slug' => 'yonex']);
+
+        Product::create([
+            'category_id' => $racketCat->id,
+            'brand_id' => $yonex->id,
+            'name' => 'Vợt cầu lông Yonex Astrox 100ZZ Kurenai',
+            'slug' => 'vot-100zz-only',
+            'sku' => 'YNX-100ZZ',
+            'base_price' => 4450000,
+            'stock_quantity' => 5,
+            'status' => 'active',
+        ]);
+
+        Http::fake([
+            'http://ai-test.local:8001/api/chat' => Http::response([
+                'answer' => 'Hiện shop chưa có sẵn balo cầu lông. Bạn nên chọn balo có ngăn giày riêng và vải chống thấm.',
+                'route' => 'LOCAL',
+                'model_used' => 'tro-ly-it',
+                'sources' => [],
+                'latency_s' => 0.5,
+            ], 200),
+        ]);
+
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        $response = $this->postJson('/api/chat/messages', [
+            'message' => 'Gợi ý 2 mẫu balo giá rẻ trung bình',
+        ])->assertOk();
+
+        $this->assertSame([], $response->json('data.assistant_message.metadata.recommended_products'));
+    }
 }

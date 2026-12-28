@@ -97,14 +97,19 @@ class ChatService
     }
 
     /**
-     * @param  array{message: string, session_token?: ?string, mode?: ?string}  $validated
+     * @param  array{message?: ?string, session_token?: ?string, mode?: ?string, image_base64?: ?string, image_mime_type?: ?string}  $validated
      * @return array{session: ChatSession, user_message: ChatMessage, assistant_message: ChatMessage}
      */
     public function sendMessage(User $user, array $validated): array
     {
-        $message = $validated['message'];
+        $message = trim((string) ($validated['message'] ?? ''));
         $sessionToken = $validated['session_token'] ?? null;
         $mode = $validated['mode'] ?? 'auto';
+        $imageInfo = $this->normalizeImagePayload(
+            $validated['image_base64'] ?? null,
+            $validated['image_mime_type'] ?? null
+        );
+        $hasImage = $imageInfo !== null;
 
         $existingSession = null;
         $history = [];
@@ -125,15 +130,36 @@ class ChatService
                 ->all();
         }
 
-        $catalog = $this->catalogService->findRelevantProducts($message);
+        $catalog = $message !== ''
+            ? $this->catalogService->findRelevantProducts($message)
+            : [
+                'products' => [],
+                'product_context' => null,
+                'requested_limit' => null,
+                'matched_categories' => [],
+            ];
+
+        $requestedLimit = $catalog['requested_limit'] ?? null;
+        $matchedCategories = $catalog['matched_categories'] ?? [];
+        $visionSnapshot = ['products' => [], 'product_context' => null];
+
+        $productContextForAi = $catalog['product_context'];
+        if ($hasImage && empty($productContextForAi)) {
+            $visionSnapshot = $this->catalogService->getCatalogSnapshotForVision();
+            $productContextForAi = $visionSnapshot['product_context'];
+        }
 
         $payload = [
             'message' => $message,
             'history' => $history,
             'mode' => $mode,
         ];
-        if (! empty($catalog['product_context'])) {
-            $payload['product_context'] = $catalog['product_context'];
+        if (! empty($productContextForAi)) {
+            $payload['product_context'] = $productContextForAi;
+        }
+        if ($hasImage) {
+            $payload['image_base64'] = $imageInfo['data_url'];
+            $payload['image_mime_type'] = $imageInfo['mime'];
         }
 
         $baseUrl = $this->fastApiBaseUrl();
@@ -167,33 +193,86 @@ class ChatService
             );
         }
 
-        $metadata = [
+        $visionAnalysis = is_array($aiData['vision_analysis'] ?? null)
+            ? $aiData['vision_analysis']
+            : null;
+
+        $candidatePool = $catalog['products'];
+        if ($hasImage && $visionAnalysis !== null && $visionAnalysis !== []) {
+            $visionCatalog = $this->catalogService->findProductsForVision($message, $visionAnalysis);
+            $mergedById = [];
+            foreach (array_merge($visionCatalog['products'], $visionSnapshot['products']) as $item) {
+                if (is_array($item) && isset($item['id'])) {
+                    $mergedById[$item['id']] = $item;
+                }
+            }
+            $candidatePool = array_values($mergedById);
+            if ($matchedCategories === [] && ! empty($visionCatalog['matched_categories'])) {
+                $matchedCategories = $visionCatalog['matched_categories'];
+            }
+        }
+
+        // Chỉ giữ lại đúng các sản phẩm AI thực sự nhắc tên trong câu trả lời và đúng giới hạn số lượng
+        $recommendedProducts = $this->catalogService->filterProductsMentionedInAnswer(
+            $answer,
+            $candidatePool,
+            $requestedLimit,
+            $matchedCategories
+        );
+
+        $assistantMetadata = [
             'route' => $aiData['route'] ?? null,
             'model_used' => $aiData['model_used'] ?? null,
             'reason' => $aiData['reason'] ?? null,
             'best_rag_score' => $aiData['best_rag_score'] ?? null,
             'sources' => is_array($aiData['sources'] ?? null) ? $aiData['sources'] : [],
             'latency_s' => $aiData['latency_s'] ?? null,
-            'recommended_products' => $catalog['products'],
+            'vision_analysis' => $visionAnalysis,
+            'recommended_products' => $recommendedProducts,
         ];
 
-        return DB::transaction(function () use ($user, $existingSession, $message, $answer, $metadata) {
+        $userMetadata = null;
+        if ($hasImage) {
+            $userMetadata = [
+                'has_image' => true,
+                'is_image_only' => $message === '',
+                'image_mime_type' => $imageInfo['mime'],
+                'image_data_url' => strlen($imageInfo['data_url']) <= 300000
+                    ? $imageInfo['data_url']
+                    : null,
+            ];
+        }
+
+        $storedUserMessage = $message !== '' ? $message : 'Đã gửi hình ảnh sản phẩm';
+        $defaultTitle = $message !== ''
+            ? Str::limit($message, 60)
+            : 'Tìm kiếm sản phẩm bằng hình ảnh';
+
+        return DB::transaction(function () use (
+            $user,
+            $existingSession,
+            $defaultTitle,
+            $storedUserMessage,
+            $userMetadata,
+            $answer,
+            $assistantMetadata
+        ) {
             $session = $existingSession ?? ChatSession::create([
                 'user_id' => $user->id,
                 'session_token' => (string) Str::uuid(),
-                'title' => Str::limit($message, 60),
+                'title' => $defaultTitle,
             ]);
 
             $userMessage = $session->messages()->create([
                 'sender' => 'user',
-                'message' => $message,
-                'metadata' => null,
+                'message' => $storedUserMessage,
+                'metadata' => $userMetadata,
             ]);
 
             $assistantMessage = $session->messages()->create([
                 'sender' => 'assistant',
                 'message' => trim($answer),
-                'metadata' => $metadata,
+                'metadata' => $assistantMetadata,
             ]);
 
             $session->touch();
@@ -204,6 +283,37 @@ class ChatService
                 'assistant_message' => $assistantMessage,
             ];
         });
+    }
+
+    /**
+     * @return array{data_url: string, mime: string}|null
+     */
+    private function normalizeImagePayload(?string $rawImage, ?string $rawMime): ?array
+    {
+        $trimmed = trim((string) ($rawImage ?? ''));
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (str_starts_with(strtolower($trimmed), 'data:')) {
+            if (preg_match('/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=\s]+)$/i', $trimmed, $matches)) {
+                $mime = strtolower($matches[1]);
+                $body = preg_replace('/\s+/', '', $matches[2]) ?? '';
+
+                return ['data_url' => "data:{$mime};base64,{$body}", 'mime' => $mime];
+            }
+
+            return null;
+        }
+
+        $mime = strtolower(trim((string) ($rawMime ?? '')));
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            return null;
+        }
+
+        $body = preg_replace('/\s+/', '', $trimmed) ?? '';
+
+        return ['data_url' => "data:{$mime};base64,{$body}", 'mime' => $mime];
     }
 
     private function fastApiBaseUrl(): string
