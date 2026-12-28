@@ -8,8 +8,11 @@ import AdminProfile from "./AdminProfile";
 import Orders from "./Orders";
 import Products from "./Products";
 import Categories from "./Categories";
+import Accounts from "./Accounts";
 import Dashboard from "./Dashboard";
 import "./admin.css";
+
+const ACCOUNT_VIEWS = new Set(["customers", "sellers", "approve-sellers", "stores"]);
 
 function useLogout() {
     const navigate = useNavigate();
@@ -126,6 +129,8 @@ export default function AdminApp() {
 
                 {view === "dashboard" ? (
                     <Dashboard />
+                ) : ACCOUNT_VIEWS.has(view) ? (
+                    <Accounts view={view} />
                 ) : view === "products" ? (
                     <Products />
                 ) : view === "categories" ? (
