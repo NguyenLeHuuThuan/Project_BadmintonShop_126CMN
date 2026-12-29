@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\Api\ChatController;
+use App\Http\Controllers\Api\Chat\ChatController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('chat')

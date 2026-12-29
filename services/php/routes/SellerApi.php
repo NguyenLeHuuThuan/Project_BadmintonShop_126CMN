@@ -2,7 +2,7 @@
 
 use App\Http\Controllers\Api\Seller\SellerDashboardController;
 use App\Http\Controllers\Api\Seller\SellerRevenueController;
-use App\Http\Controllers\Api\SellerStoreController;
+use App\Http\Controllers\Api\Seller\SellerStoreController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('seller/store')->group(function () {

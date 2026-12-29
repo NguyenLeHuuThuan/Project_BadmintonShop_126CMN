@@ -1,15 +1,15 @@
 <?php
 
-use App\Http\Controllers\AuthController;
-use App\Http\Controllers\Customer\AddressController;
-use App\Http\Controllers\Api\CartController;
-use App\Http\Controllers\Customer\EmailController;
-use App\Http\Controllers\Customer\OrderController;
-use App\Http\Controllers\Customer\ReviewController;
-use App\Http\Controllers\ForgotPasswordController;
-use App\Http\Controllers\ProfileController;
-use App\Http\Controllers\Seller\EmailController as SellerEmailController;
-use App\Http\Controllers\SocialAuthController;
+use App\Http\Controllers\Api\Auth\AuthController;
+use App\Http\Controllers\Api\Auth\ForgotPasswordController;
+use App\Http\Controllers\Api\Auth\ProfileController;
+use App\Http\Controllers\Api\Auth\SocialAuthController;
+use App\Http\Controllers\Api\Customer\AddressController;
+use App\Http\Controllers\Api\Customer\CartController;
+use App\Http\Controllers\Api\Customer\EmailController;
+use App\Http\Controllers\Api\Customer\OrderController;
+use App\Http\Controllers\Api\Customer\ReviewController;
+use App\Http\Controllers\Api\Seller\EmailController as SellerEmailController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {

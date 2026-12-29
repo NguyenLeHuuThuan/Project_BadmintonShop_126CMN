@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\Api\Auth;
 
+use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\OtpRequest;
 use App\Models\SocialAccount;
 use App\Models\User;

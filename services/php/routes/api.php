@@ -1,12 +1,12 @@
 <?php
 
-use App\Http\Controllers\Api\HomeController;
-use App\Http\Controllers\Api\CustomerProductController;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\Admin\BrandController as AdminBrandController;
 use App\Http\Controllers\Api\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Api\Admin\ProductController as AdminProductController;
+use App\Http\Controllers\Api\Customer\CustomerProductController;
+use App\Http\Controllers\Api\Customer\HomeController;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 
 // Health check API
 Route::get('/health', function () {
