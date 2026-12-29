@@ -318,11 +318,36 @@ export default function ProductDetailPage() {
                                 <ShoppingCart className="w-5 h-5" />
                                 {adding ? "Đang thêm..." : "Thêm vào giỏ hàng"}
                             </button>
-                            <button
+                            {/* <button
                                 type="button"
                                 disabled={adding || !displayInStock}
                                 onClick={() => handleAddToCart(true)}
                                 className="flex-1 bg-[#1B2B4B] hover:bg-[#142038] disabled:opacity-50 text-white font-semibold py-3 px-4 rounded-xl transition"
+                            >
+                                Mua ngay
+                            </button> */}
+                            {/* KAN-49 - Mua sản phẩm */}
+                            <button
+                                type="button"
+                                disabled={!product.inStock}
+                                onClick={() => {
+                                    navigate("/checkout", {
+                                        state: {
+                                            source: "product",
+                                            items: [
+                                                {
+                                                    id: product.id,
+                                                    name: product.name,
+                                                    price: Number(product.price),
+                                                    image: product.images[selectedImage],
+                                                    variant: `${selectedWeight} - ${selectedColor}`,
+                                                    quantity: quantity,
+                                                },
+                                            ],
+                                        },
+                                    });
+                                }}
+                                className="flex-1 bg-[#1B2B4B] hover:bg-[#142038] text-white font-semibold py-3 px-4 rounded-xl transition disabled:opacity-50"
                             >
                                 Mua ngay
                             </button>
