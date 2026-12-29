@@ -53,42 +53,71 @@ Vì mọi kết nối đã được code sẵn trong [`AI_RAG/tro_ly_v3.py`](./A
 
 ---
 
-## 3. Cách chạy Chatbot AI hiện tại (`AI_RAG`)
+## 3. Cách chạy Chatbot KHÔNG cần cài Ollama trên máy
 
-### Bước 1: Cài đặt Ollama & môi trường Python (chỉ làm 1 lần đầu)
-1. Cài **Python 3.11 – 3.13** (nhớ tick *Add python.exe to PATH*) và **Ollama** ([ollama.com/download](https://ollama.com/download)).
-2. Đảm bảo Ollama đang chạy nền.
-3. Mở thư mục `AI_RAG/` và chạy file [`AI_RAG/setup_ai.bat`](./AI_RAG/setup_ai.bat):
-   - Tự tạo `.venv`, cài thư viện trong `requirements.txt`, tạo `.env`.
-   - Tự tải model embedding bắt buộc `bge-m3`.
-   - Chọn phím **`1`** để tải model tự train `trantai25092005/tro-ly-it` (tạo bí danh `tro-ly-it`), hoặc phím **`2`** nếu muốn tải nhanh model dự phòng `qwen2.5:3b`.
+Tùy nhu cầu của từng thành viên, có **3 cách** chạy mà **máy bạn không cần cài Ollama (tiết kiệm 3–4 GB model)**:
 
-### Bước 2: Khởi động server Chatbot (cổng `8001`)
-Chạy file [`AI_RAG/start_ai.bat`](./AI_RAG/start_ai.bat) (API chạy tại `http://localhost:8001`, tài liệu Swagger test tại `http://localhost:8001/docs`).
+### Cách A — Chỉ code/test Web (không bấm vào Chatbot)
+Bạn **không cần cài Ollama và cũng không cần bật `AI_RAG`**. Chỉ cần bật các dịch vụ Web bằng Docker:
+```powershell
+docker compose up -d php frontend redis
+```
+Toàn bộ tính năng đăng nhập, sản phẩm, giỏ hàng, thanh toán, dashboard Seller/Admin đều chạy bình thường.
 
-### Bước 3: Kiểm tra kết nối
-- Mở `http://localhost:8001/health`:
-  - `status`: `"ok"`
-  - `indexed_chunks`: `12` (hoặc tổng số đoạn đã nạp từ `AI_RAG/docs/`)
-  - `cloud_model`: nếu hiển thị `"openai/gpt-oss-120b"` (không phải `null`) nghĩa là `CLOUD_API_KEY` đã nhận thành công.
+---
+
+### Cách B — Dùng chung Ollama từ máy thành viên khác (chạy ngay với code `AI_RAG` hiện tại)
+Chỉ cần **1 người** trong nhóm (ví dụ bạn làm AI) bật Ollama trên máy của bạn ấy (mở biến môi trường `OLLAMA_HOST=0.0.0.0` và chia sẻ qua IP mạng LAN hoặc `ngrok` / `cloudflared`). Máy bạn (hoặc máy nhóm trưởng) **không cần cài Ollama**, chỉ làm như sau:
+
+1. **Cài nhanh môi trường Python cho `AI_RAG`** (không dùng `setup_ai.bat` vì file đó đòi `ollama`):
+   ```powershell
+   cd AI_RAG
+   python -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   ```
+2. **Cấu hình file `AI_RAG/.env`:** Copy từ `AI_RAG/.env.example`, giữ `CLOUD_API_KEY` (Groq) và đổi `LOCAL_BASE_URL` sang địa chỉ Ollama của máy thành viên đang chia sẻ:
+   ```dotenv
+   # Ví dụ qua mạng LAN hoặc link ngrok của máy có Ollama:
+   LOCAL_BASE_URL=http://192.168.1.10:11434/v1
+   # Hoặc: LOCAL_BASE_URL=https://xxxx.ngrok-free.app/v1
+
+   CLOUD_BASE_URL=https://api.groq.com/openai/v1
+   CLOUD_API_KEY=gsk_xxxxxxxxxxxxxxxxxxxxxxxx
+   ```
+3. **Chạy server Chatbot (cổng `8001`):**
+   Nhấp đúp [`AI_RAG/start_ai.bat`](./AI_RAG/start_ai.bat) (hoặc chạy lệnh):
+   ```powershell
+   .\.venv\Scripts\python.exe -m uvicorn api_server:app --reload --port 8001
+   ```
+4. **Kiểm tra:** Mở `http://localhost:8001/health` thấy `"status": "ok"` và `"cloud_model": "openai/gpt-oss-120b"` là xong.
+
+---
+
+### Cách C — Chạy độc lập chỉ bằng Docker + `CLOUD_API_KEY` Groq (không cần máy nào bật Ollama)
+> **Lưu ý hiện trạng code gốc:** Trong [`AI_RAG/tro_ly_v3.py`](./AI_RAG/tro_ly_v3.py), bước tìm kiếm vector từ `docs/` (`bge-m3`) hiện vẫn gọi sang Ollama, nên nếu không có máy nào mở Ollama (kể cả qua Cách B) thì chatbot sẽ báo `503`.
+
+Để chạy **100% không phụ thuộc Ollama ở bất kỳ máy nào** (chỉ cần **Docker + Internet + `CLOUD_API_KEY` Groq**, rất tiện khi mang máy nhóm trưởng đi bảo vệ đồ án):
+- Cần triển khai bước chuẩn hóa ở **Mục 6**: gộp `AI_RAG/` vào `services/fastapi/` và bổ sung **nhánh Fallback Cloud RAG** trong `tro_ly_v3.py` (khi Ollama offline, tự đọc & lọc từ khóa trực tiếp trên `docs/` rồi gửi sang Groq bằng `CLOUD_API_KEY`).
+- Sau khi hoàn thành bước này, mọi thành viên chỉ cần điền `CLOUD_API_KEY` vào `.env` và chạy duy nhất:
+  ```powershell
+  docker compose up -d
+  ```
 
 ---
 
 ## 4. Cách tránh đụng cổng `8001` khi chạy chung với Docker
 
-Hiện tại trong [`compose.yaml`](./compose.yaml), container `fastapi` (khung rỗng mặc định) **cũng map cổng `8001`** (`127.0.0.1:8001:8000`). Nếu chạy cả Docker và `AI_RAG\start_ai.bat` cùng lúc sẽ bị xung đột cổng `8001`.
+Hiện tại trong [`compose.yaml`](./compose.yaml), container `fastapi` rỗng mặc định cũng map cổng `8001`. Nếu bạn chạy `AI_RAG/start_ai.bat` ở cổng `8001` trên Windows thì tắt container `fastapi` của Docker đi:
 
-### Cách xử lý khi dùng `AI_RAG\start_ai.bat` + Docker PHP/Frontend/Redis:
-1. Tắt container `fastapi` rỗng của Docker để nhường cổng `8001`:
+1. Tắt container `fastapi` để nhường cổng `8001`:
    ```powershell
    docker compose stop fastapi
    ```
-   *(Nếu muốn bật lại phần Web không kèm container `fastapi`, dùng lệnh: `docker compose up -d php frontend redis`.)*
-2. Trong `services/php/.env`, đặt đúng địa chỉ gọi từ Docker PHP sang `AI_RAG` đang chạy trên Windows:
+2. Trong `services/php/.env`, trỏ Laravel từ Docker ra cổng `8001` trên máy Windows:
    ```dotenv
    FASTAPI_URL=http://host.docker.internal:8001
    ```
-   *(Nếu chạy Laravel trực tiếp ngoài Docker bằng `php artisan serve`, đổi thành `FASTAPI_URL=http://127.0.0.1:8001`.)*
+   *(Nếu chạy Laravel ngoài Docker bằng `php artisan serve`, dùng `FASTAPI_URL=http://127.0.0.1:8001`.)*
 3. Xóa cache config Laravel nếu vừa sửa `.env`:
    ```powershell
    docker compose exec php php artisan config:clear
