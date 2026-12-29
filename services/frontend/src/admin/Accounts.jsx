@@ -1,7 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DataTable, Dialog, FilterBar, Icon, PageHeader, Toast } from "./components";
-import { StatusBadge } from "./components";
+import {
+    ConfirmModal,
+    DataTable,
+    Dialog,
+    FilterBar,
+    Icon,
+    PageHeader,
+    StatusBadge,
+    Toast,
+} from "./components";
 import mockCustomers from "./mockCustomers";
+import {
+    approveAdminSellerRegistration,
+    createAdminSeller,
+    deleteAdminSeller,
+    getAdminSeller,
+    getAdminSellerRegistration,
+    getAdminSellerRegistrations,
+    getAdminSellers,
+    getAdminStore,
+    getAdminStores,
+    rejectAdminSellerRegistration,
+    updateAdminSeller,
+    updateAdminSellerStatus,
+    updateAdminStoreStatus,
+} from "../api/Admin/adminAccountsApi";
 
 const STORE_KEY = "__adminAccountsStore";
 
@@ -22,7 +45,7 @@ const VIEW_META = {
     },
     sellers: {
         title: "Người bán",
-        description: "Xem, tìm kiếm, lọc trạng thái, sửa và khóa/mở khóa tài khoản người bán.",
+        description: "Thêm, xem, sửa, xóa và khóa/mở khóa tài khoản người bán.",
         searchPlaceholder: "Tìm mã NB, tên, email, SĐT...",
         codeHeader: "Mã NB",
         nameHeader: "Họ tên",
@@ -36,7 +59,7 @@ const VIEW_META = {
     },
     "approve-sellers": {
         title: "Duyệt đăng ký",
-        description: "Xem, tìm kiếm, duyệt hoặc từ chối hồ sơ đăng ký người bán.",
+        description: "Xem hồ sơ, duyệt hoặc từ chối đăng ký người bán (kèm lưu lý do).",
         searchPlaceholder: "Tìm mã đơn, tên, cửa hàng, email...",
         codeHeader: "Mã đơn",
         nameHeader: "Họ tên",
@@ -51,7 +74,7 @@ const VIEW_META = {
     },
     stores: {
         title: "Cửa hàng",
-        description: "Xem, tìm kiếm, lọc trạng thái, sửa và khóa/mở khóa cửa hàng.",
+        description: "Xem thông tin cửa hàng và cập nhật trạng thái hoạt động.",
         searchPlaceholder: "Tìm mã CH, tên cửa hàng, chủ CH...",
         codeHeader: "Mã CH",
         nameHeader: "Tên cửa hàng",
@@ -76,11 +99,15 @@ const STATUS_BADGE_MAP = {
 function getStore() {
     if (!globalThis[STORE_KEY]) {
         globalThis[STORE_KEY] = {
-            // Dữ liệu BE sẽ nối sau; tạm nạp mockCustomers cho tab Khách hàng
             customers: [...mockCustomers],
             sellers: [],
             requests: [],
             stores: [],
+            loaded: {
+                sellers: false,
+                "approve-sellers": false,
+                stores: false,
+            },
             filters: {
                 customers: { search: "", status: "all" },
                 sellers: { search: "", status: "all" },
@@ -90,6 +117,15 @@ function getStore() {
         };
     }
     return globalThis[STORE_KEY];
+}
+
+function getApiErrorMessage(err, fallback = "Đã có lỗi xảy ra.") {
+    const data = err?.response?.data;
+    if (data?.errors && typeof data.errors === "object") {
+        const firstField = Object.values(data.errors)[0];
+        if (Array.isArray(firstField) && firstField[0]) return firstField[0];
+    }
+    return data?.message || fallback;
 }
 
 function normalizeText(value) {
@@ -138,15 +174,37 @@ export default function Accounts({ view }) {
         stores: { ...initialStore.filters.stores },
     }));
 
+    const [loading, setLoading] = useState(false);
+    const [errorMsg, setErrorMsg] = useState("");
+    const [busyId, setBusyId] = useState(null);
+
+    // Modal thêm / sửa Khách hàng (mock) hoặc Người bán (BE)
     const [editingItem, setEditingItem] = useState(null);
     const [formError, setFormError] = useState("");
-    const [toast, setToast] = useState("");
+    const [submitting, setSubmitting] = useState(false);
+
+    // Modal xác nhận xóa Người bán
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deleteError, setDeleteError] = useState("");
+    const [deleting, setDeleting] = useState(false);
+
+    // Modal xem chi tiết Hồ sơ đăng ký hoặc Cửa hàng
+    const [detailItem, setDetailItem] = useState(null);
+
+    // Modal từ chối hồ sơ (bắt buộc nhập lý do)
+    const [rejectTarget, setRejectTarget] = useState(null);
+    const [rejectReason, setRejectReason] = useState("");
+    const [rejectError, setRejectError] = useState("");
+
+    const [toast, setToast] = useState({ message: "", error: false });
     const toastTimerRef = useRef(null);
 
-    const showToast = useCallback((message) => {
-        setToast(message);
+    const showToast = useCallback((message, error = false) => {
+        setToast({ message, error });
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = setTimeout(() => setToast(""), 2500);
+        toastTimerRef.current = setTimeout(() => {
+            setToast({ message: "", error: false });
+        }, 2800);
     }, []);
 
     useEffect(() => {
@@ -155,11 +213,73 @@ export default function Accounts({ view }) {
         };
     }, []);
 
-    // Đóng modal khi chuyển sang mục khác ở sidebar để tránh giữ dữ liệu cũ
+    const updateDataset = useCallback((sourceKey, updater) => {
+        const store = getStore();
+        const nextRows = typeof updater === "function" ? updater(store[sourceKey]) : updater;
+        store[sourceKey] = nextRows;
+        setDatasets((prev) => ({ ...prev, [sourceKey]: nextRows }));
+    }, []);
+
+    // Reset modal khi chuyển tab + nạp dữ liệu từ Laravel API cho 3 tab BE
     useEffect(() => {
         setEditingItem(null);
         setFormError("");
-    }, [view]);
+        setDeleteTarget(null);
+        setDeleteError("");
+        setDetailItem(null);
+        setRejectTarget(null);
+        setRejectReason("");
+        setRejectError("");
+        setErrorMsg("");
+
+        if (view === "customers") {
+            setLoading(false);
+            return;
+        }
+
+        const store = getStore();
+        if (store.loaded[view]) {
+            setLoading(false);
+            return;
+        }
+
+        let cancelled = false;
+        async function loadView() {
+            setLoading(true);
+            try {
+                if (view === "sellers") {
+                    const res = await getAdminSellers();
+                    if (cancelled) return;
+                    const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+                    store.loaded.sellers = true;
+                    updateDataset("sellers", rows);
+                } else if (view === "approve-sellers") {
+                    const res = await getAdminSellerRegistrations();
+                    if (cancelled) return;
+                    const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+                    store.loaded["approve-sellers"] = true;
+                    updateDataset("requests", rows);
+                } else if (view === "stores") {
+                    const res = await getAdminStores();
+                    if (cancelled) return;
+                    const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+                    store.loaded.stores = true;
+                    updateDataset("stores", rows);
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    setErrorMsg(getApiErrorMessage(err, `Không thể tải danh sách ${meta.title.toLocaleLowerCase("vi")}.`));
+                }
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        }
+
+        loadView();
+        return () => {
+            cancelled = true;
+        };
+    }, [view, meta.title, updateDataset]);
 
     const currentRows = datasets[meta.sourceKey];
     const activeFilter = filters[view] || { search: "", status: "all" };
@@ -178,13 +298,6 @@ export default function Accounts({ view }) {
         setFilters((prev) => ({ ...prev, [view]: emptyFilter }));
     };
 
-    const updateDataset = (sourceKey, updater) => {
-        const store = getStore();
-        const nextRows = typeof updater === "function" ? updater(store[sourceKey]) : updater;
-        store[sourceKey] = nextRows;
-        setDatasets((prev) => ({ ...prev, [sourceKey]: nextRows }));
-    };
-
     const filteredRows = useMemo(() => {
         const needle = normalizeText(activeFilter.search);
         return currentRows.filter((row) => {
@@ -192,7 +305,15 @@ export default function Accounts({ view }) {
                 return false;
             }
             if (!needle) return true;
-            return [row.id, row.name, row.storeName, row.ownerName, row.email, row.phone]
+            return [
+                row.code,
+                row.id,
+                row.name,
+                row.store_name,
+                row.owner_name,
+                row.email,
+                row.phone,
+            ]
                 .filter(Boolean)
                 .some((field) => normalizeText(field).includes(needle));
         });
@@ -206,28 +327,7 @@ export default function Accounts({ view }) {
         return cols;
     }, [view, meta]);
 
-    const handleToggleLock = (id) => {
-        updateDataset(meta.sourceKey, (prev) =>
-            prev.map((item) =>
-                item.id === id
-                    ? { ...item, status: item.status === "active" ? "locked" : "active" }
-                    : item
-            )
-        );
-        showToast(`Đã cập nhật trạng thái cho mã ${id}`);
-    };
-
-    const handleRequestAction = (req, decision) => {
-        updateDataset("requests", (prev) =>
-            prev.map((item) => (item.id === req.id ? { ...item, status: decision } : item))
-        );
-        showToast(
-            decision === "approved"
-                ? `Đã duyệt đơn đăng ký của ${req.name}`
-                : `Đã từ chối đơn đăng ký ${req.id}`
-        );
-    };
-
+    // ---------- Khách hàng (giữ mock cũ) ----------
     const handleAddCustomer = () => {
         setFormError("");
         setEditingItem({
@@ -240,29 +340,54 @@ export default function Accounts({ view }) {
         });
     };
 
-    const handleOpenEdit = (row) => {
+    // ---------- Người bán (CRUD BE) ----------
+    const handleAddSeller = () => {
         setFormError("");
-        setEditingItem({ ...row });
+        setEditingItem({
+            id: null,
+            name: "",
+            email: "",
+            phone: "",
+            status: "active",
+            password: "",
+        });
     };
 
-    const handleSaveEdit = (e) => {
-        e.preventDefault();
-        if (!editingItem) return;
+    const handleOpenEdit = async (row) => {
+        setFormError("");
+        setEditingItem({ ...row, password: "" });
 
+        if (view === "sellers") {
+            try {
+                const res = await getAdminSeller(row.id);
+                if (res.data?.data) {
+                    setEditingItem({ ...res.data.data, password: "" });
+                }
+            } catch {
+                // Giữ dữ liệu hiện có trong dòng nếu request chi tiết lỗi
+            }
+        }
+    };
+
+    const handleSaveForm = async (e) => {
+        e.preventDefault();
+        if (!editingItem || submitting) return;
+
+        const name = String(editingItem.name || "").trim();
         const email = String(editingItem.email || "").trim().toLowerCase();
         const phone = String(editingItem.phone || "").trim();
 
-        if (view === "customers") {
-            const name = String(editingItem.name || "").trim();
-            if (!name || !email || !phone) {
-                setFormError("Vui lòng nhập đầy đủ thông tin!");
-                return;
-            }
-            if (!/^0\d{9}$/.test(phone)) {
-                setFormError("Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0!");
-                return;
-            }
+        if (!name || !email || !phone) {
+            setFormError("Vui lòng nhập đầy đủ thông tin!");
+            return;
+        }
+        if (!/^0\d{9}$/.test(phone)) {
+            setFormError("Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0!");
+            return;
+        }
 
+        // Mock Khách hàng giữ nguyên
+        if (view === "customers") {
             const existingCustomers = getStore().customers;
             if (
                 existingCustomers.some(
@@ -282,7 +407,6 @@ export default function Accounts({ view }) {
             }
 
             const customerData = { ...editingItem, name, email, phone };
-
             if (editingItem.id === null) {
                 const maxId = existingCustomers.reduce((max, c) => {
                     const num = Number(String(c.id).replace(/^KH/i, ""));
@@ -301,49 +425,192 @@ export default function Accounts({ view }) {
                 );
                 showToast("Cập nhật khách hàng thành công!");
             }
-
             setEditingItem(null);
             setFormError("");
             return;
         }
 
-        if (view === "stores") {
-            const storeName = String(editingItem.storeName || "").trim();
-            const ownerName = String(editingItem.ownerName || "").trim();
-            if (!storeName || !ownerName || !email || !phone) {
-                setFormError("Vui lòng nhập đầy đủ thông tin!");
-                return;
+        // Người bán (API Laravel -> MySQL)
+        setSubmitting(true);
+        setFormError("");
+        try {
+            const isCreate = editingItem.id === null;
+            const payload = {
+                name,
+                email,
+                phone,
+                status: editingItem.status || "active",
+            };
+            if (isCreate && editingItem.password?.trim()) {
+                payload.password = editingItem.password.trim();
             }
-            updateDataset("stores", (prev) =>
+
+            const res = isCreate
+                ? await createAdminSeller(payload)
+                : await updateAdminSeller(editingItem.id, payload);
+            const saved = res.data?.data;
+
+            if (saved) {
+                if (isCreate) {
+                    updateDataset("sellers", (prev) => [saved, ...prev]);
+                } else {
+                    updateDataset("sellers", (prev) =>
+                        prev.map((item) => (item.id === saved.id ? saved : item))
+                    );
+                }
+            }
+
+            setEditingItem(null);
+            showToast(res.data?.message || (isCreate ? "Thêm người bán thành công." : "Cập nhật người bán thành công."));
+        } catch (err) {
+            setFormError(getApiErrorMessage(err, "Không thể lưu thông tin người bán."));
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handleToggleLock = async (row) => {
+        const nextStatus = row.status === "active" ? "locked" : "active";
+
+        if (view === "customers") {
+            updateDataset("customers", (prev) =>
                 prev.map((item) =>
-                    item.id === editingItem.id
-                        ? { ...editingItem, storeName, ownerName, email, phone }
-                        : item
+                    item.id === row.id ? { ...item, status: nextStatus } : item
                 )
             );
-        } else {
-            const name = String(editingItem.name || "").trim();
-            if (!name || !email || !phone) {
-                setFormError("Vui lòng nhập đầy đủ thông tin!");
-                return;
-            }
-            updateDataset("sellers", (prev) =>
-                prev.map((item) =>
-                    item.id === editingItem.id
-                        ? { ...editingItem, name, email, phone }
-                        : item
-                )
-            );
+            showToast(`Đã cập nhật trạng thái cho mã ${row.id}`);
+            return;
         }
 
-        setEditingItem(null);
-        setFormError("");
-        showToast(`Đã lưu thay đổi cho ${editingItem.id}`);
+        if (busyId !== null) return;
+        setBusyId(row.id);
+        try {
+            const res =
+                view === "sellers"
+                    ? await updateAdminSellerStatus(row.id, nextStatus)
+                    : await updateAdminStoreStatus(row.id, nextStatus);
+            const updated = res.data?.data || { ...row, status: nextStatus };
+            const sourceKey = view === "sellers" ? "sellers" : "stores";
+
+            updateDataset(sourceKey, (prev) =>
+                prev.map((item) => (item.id === row.id ? updated : item))
+            );
+            if (detailItem && detailItem.id === row.id) {
+                setDetailItem(updated);
+            }
+            showToast(res.data?.message || "Đã cập nhật trạng thái.");
+        } catch (err) {
+            showToast(getApiErrorMessage(err, "Không thể cập nhật trạng thái."), true);
+        } finally {
+            setBusyId(null);
+        }
+    };
+
+    const handleConfirmDeleteSeller = async () => {
+        if (!deleteTarget || deleting) return;
+        setDeleting(true);
+        setDeleteError("");
+        try {
+            const res = await deleteAdminSeller(deleteTarget.id);
+            updateDataset("sellers", (prev) =>
+                prev.filter((item) => item.id !== deleteTarget.id)
+            );
+            setDeleteTarget(null);
+            showToast(res.data?.message || "Xóa người bán thành công.");
+        } catch (err) {
+            setDeleteError(getApiErrorMessage(err, "Không thể xóa người bán."));
+        } finally {
+            setDeleting(false);
+        }
+    };
+
+    // ---------- Duyệt đăng ký & Xem chi tiết Cửa hàng ----------
+    const handleOpenDetail = async (row) => {
+        setDetailItem(row);
+        try {
+            const res =
+                view === "approve-sellers"
+                    ? await getAdminSellerRegistration(row.id)
+                    : await getAdminStore(row.id);
+            if (res.data?.data) {
+                setDetailItem(res.data.data);
+            }
+        } catch (err) {
+            showToast(getApiErrorMessage(err, "Không thể tải chi tiết."), true);
+        }
+    };
+
+    const handleApproveRegistration = async (row) => {
+        if (busyId !== null) return;
+        setBusyId(row.id);
+        try {
+            const res = await approveAdminSellerRegistration(row.id);
+            const updated = res.data?.data || {
+                ...row,
+                status: "approved",
+                rejection_reason: null,
+            };
+            updateDataset("requests", (prev) =>
+                prev.map((item) => (item.id === row.id ? updated : item))
+            );
+            if (updated.user_id) {
+                getStore().loaded.sellers = false;
+            }
+            if (detailItem && detailItem.id === row.id) {
+                setDetailItem(updated);
+            }
+            showToast(res.data?.message || "Đã duyệt hồ sơ đăng ký người bán.");
+        } catch (err) {
+            showToast(getApiErrorMessage(err, "Không thể duyệt hồ sơ."), true);
+        } finally {
+            setBusyId(null);
+        }
+    };
+
+    const openRejectModal = (row) => {
+        setRejectTarget(row);
+        setRejectReason("");
+        setRejectError("");
+    };
+
+    const handleConfirmReject = async (e) => {
+        e.preventDefault();
+        if (!rejectTarget || submitting) return;
+
+        const trimmedReason = rejectReason.trim();
+        if (!trimmedReason) {
+            setRejectError("Vui lòng nhập lý do từ chối.");
+            return;
+        }
+
+        setSubmitting(true);
+        setRejectError("");
+        try {
+            const res = await rejectAdminSellerRegistration(rejectTarget.id, trimmedReason);
+            const updated = res.data?.data || {
+                ...rejectTarget,
+                status: "rejected",
+                rejection_reason: trimmedReason,
+            };
+            updateDataset("requests", (prev) =>
+                prev.map((item) => (item.id === rejectTarget.id ? updated : item))
+            );
+            if (detailItem && detailItem.id === rejectTarget.id) {
+                setDetailItem(updated);
+            }
+            setRejectTarget(null);
+            setRejectReason("");
+            showToast(res.data?.message || "Đã từ chối hồ sơ đăng ký.");
+        } catch (err) {
+            setRejectError(getApiErrorMessage(err, "Không thể từ chối hồ sơ."));
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     const emptyText =
         currentRows.length === 0
-            ? "Chưa có dữ liệu (sẽ hiển thị khi kết nối API Backend)."
+            ? "Chưa có dữ liệu."
             : "Không có dữ liệu phù hợp với bộ lọc.";
 
     return (
@@ -352,12 +619,17 @@ export default function Accounts({ view }) {
                 title={meta.title}
                 description={meta.description}
                 action={
-                    view === "customers" && (
+                    view === "customers" ? (
                         <button type="button" className="btn primary" onClick={handleAddCustomer}>
                             <Icon>add</Icon>
                             Thêm khách hàng
                         </button>
-                    )
+                    ) : view === "sellers" ? (
+                        <button type="button" className="btn primary" onClick={handleAddSeller}>
+                            <Icon>add</Icon>
+                            Thêm người bán
+                        </button>
+                    ) : null
                 }
             />
 
@@ -398,8 +670,24 @@ export default function Accounts({ view }) {
                     </h2>
                 </div>
 
+                {errorMsg && (
+                    <p
+                        className="ad-error"
+                        role="alert"
+                        style={{ margin: "0 16px 12px" }}
+                    >
+                        {errorMsg}
+                    </p>
+                )}
+
                 <DataTable label={`Danh sách ${meta.title}`} columns={columns}>
-                    {filteredRows.length === 0 ? (
+                    {loading ? (
+                        <tr>
+                            <td colSpan={columns.length} className="empty">
+                                Đang tải dữ liệu…
+                            </td>
+                        </tr>
+                    ) : filteredRows.length === 0 ? (
                         <tr>
                             <td colSpan={columns.length} className="empty">
                                 {emptyText}
@@ -408,51 +696,94 @@ export default function Accounts({ view }) {
                     ) : (
                         filteredRows.map((row) => (
                             <tr key={row.id}>
-                                <td className="code">{row.id}</td>
+                                <td className="code">{row.code || row.id}</td>
                                 <td>
                                     <strong>
-                                        {view === "stores" ? row.storeName : row.name}
+                                        {view === "stores" ? row.store_name : row.name}
                                     </strong>
                                 </td>
-                                {view === "stores" && <td>{row.ownerName}</td>}
-                                {view === "approve-sellers" && <td>{row.storeName}</td>}
+                                {view === "stores" && <td>{row.owner_name}</td>}
+                                {view === "approve-sellers" && <td>{row.store_name}</td>}
                                 <td>{row.email}</td>
                                 <td>{row.phone}</td>
                                 <td>
                                     {view === "approve-sellers"
-                                        ? row.submittedAt
-                                        : row.createdAt}
+                                        ? row.submitted_at
+                                        : view === "customers"
+                                            ? row.createdAt
+                                            : row.created_at}
                                 </td>
-                                <td>{renderStatus(row.status)}</td>
+                                <td>
+                                    {renderStatus(row.status)}
+                                    {view === "approve-sellers" &&
+                                        row.status === "rejected" &&
+                                        row.rejection_reason && (
+                                            <small style={{ color: "#991b1b" }}>
+                                                Lý do: {row.rejection_reason}
+                                            </small>
+                                        )}
+                                </td>
                                 <td>
                                     <div className="row-tools">
                                         {view === "approve-sellers" ? (
-                                            row.status === "pending" ? (
-                                                <>
-                                                    <button
-                                                        type="button"
-                                                        className="btn"
-                                                        style={SUCCESS_SOFT_STYLE}
-                                                        onClick={() =>
-                                                            handleRequestAction(row, "approved")
-                                                        }
-                                                    >
-                                                        Duyệt
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="btn"
-                                                        style={DANGER_SOFT_STYLE}
-                                                        onClick={() =>
-                                                            handleRequestAction(row, "rejected")
-                                                        }
-                                                    >
-                                                        Từ chối
-                                                    </button>
-                                                </>
-                                            ) : (
-                                                <small>Đã xử lý</small>
-                                            )
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    className="btn"
+                                                    style={ROW_BTN_STYLE}
+                                                    onClick={() => handleOpenDetail(row)}
+                                                >
+                                                    Xem hồ sơ
+                                                </button>
+                                                {row.status === "pending" && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            className="btn"
+                                                            style={SUCCESS_SOFT_STYLE}
+                                                            disabled={busyId === row.id}
+                                                            onClick={() =>
+                                                                handleApproveRegistration(row)
+                                                            }
+                                                        >
+                                                            Duyệt
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="btn"
+                                                            style={DANGER_SOFT_STYLE}
+                                                            disabled={busyId === row.id}
+                                                            onClick={() => openRejectModal(row)}
+                                                        >
+                                                            Từ chối
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </>
+                                        ) : view === "stores" ? (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    className="btn"
+                                                    style={ROW_BTN_STYLE}
+                                                    onClick={() => handleOpenDetail(row)}
+                                                >
+                                                    Xem
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="btn"
+                                                    style={
+                                                        row.status === "active"
+                                                            ? DANGER_SOFT_STYLE
+                                                            : SUCCESS_SOFT_STYLE
+                                                    }
+                                                    disabled={busyId === row.id}
+                                                    onClick={() => handleToggleLock(row)}
+                                                >
+                                                    {row.status === "active" ? "Khóa" : "Mở khóa"}
+                                                </button>
+                                            </>
                                         ) : (
                                             <>
                                                 <button
@@ -471,10 +802,25 @@ export default function Accounts({ view }) {
                                                             ? DANGER_SOFT_STYLE
                                                             : SUCCESS_SOFT_STYLE
                                                     }
-                                                    onClick={() => handleToggleLock(row.id)}
+                                                    disabled={busyId === row.id}
+                                                    onClick={() => handleToggleLock(row)}
                                                 >
                                                     {row.status === "active" ? "Khóa" : "Mở khóa"}
                                                 </button>
+                                                {view === "sellers" && (
+                                                    <button
+                                                        type="button"
+                                                        className="icon-btn"
+                                                        title="Xóa người bán"
+                                                        aria-label={`Xóa ${row.name}`}
+                                                        onClick={() => {
+                                                            setDeleteError("");
+                                                            setDeleteTarget(row);
+                                                        }}
+                                                    >
+                                                        <Icon>delete</Icon>
+                                                    </button>
+                                                )}
                                             </>
                                         )}
                                     </div>
@@ -485,63 +831,35 @@ export default function Accounts({ view }) {
                 </DataTable>
             </section>
 
-            {editingItem && (
+            {/* Modal Thêm / Sửa Khách hàng hoặc Người bán */}
+            {editingItem && (view === "customers" || view === "sellers") && (
                 <Dialog
                     title={
-                        view === "customers" && editingItem.id === null
-                            ? "Thêm khách hàng"
-                            : `Xem / Sửa thông tin (${editingItem.id})`
+                        editingItem.id === null
+                            ? view === "customers"
+                                ? "Thêm khách hàng"
+                                : "Thêm người bán"
+                            : `Xem / Sửa thông tin (${editingItem.code || editingItem.id})`
                     }
                     onClose={() => {
-                        setEditingItem(null);
-                        setFormError("");
+                        if (!submitting) {
+                            setEditingItem(null);
+                            setFormError("");
+                        }
                     }}
                 >
-                    <form onSubmit={handleSaveEdit} style={{ display: "grid", gap: 14 }}>
-                        {view === "stores" ? (
-                            <>
-                                <label>
-                                    Tên cửa hàng *
-                                    <input
-                                        type="text"
-                                        required
-                                        value={editingItem.storeName || ""}
-                                        onChange={(e) =>
-                                            setEditingItem({
-                                                ...editingItem,
-                                                storeName: e.target.value,
-                                            })
-                                        }
-                                    />
-                                </label>
-                                <label>
-                                    Chủ cửa hàng *
-                                    <input
-                                        type="text"
-                                        required
-                                        value={editingItem.ownerName || ""}
-                                        onChange={(e) =>
-                                            setEditingItem({
-                                                ...editingItem,
-                                                ownerName: e.target.value,
-                                            })
-                                        }
-                                    />
-                                </label>
-                            </>
-                        ) : (
-                            <label>
-                                Họ tên *
-                                <input
-                                    type="text"
-                                    required
-                                    value={editingItem.name || ""}
-                                    onChange={(e) =>
-                                        setEditingItem({ ...editingItem, name: e.target.value })
-                                    }
-                                />
-                            </label>
-                        )}
+                    <form onSubmit={handleSaveForm} style={{ display: "grid", gap: 14 }}>
+                        <label>
+                            Họ tên *
+                            <input
+                                type="text"
+                                required
+                                value={editingItem.name || ""}
+                                onChange={(e) =>
+                                    setEditingItem({ ...editingItem, name: e.target.value })
+                                }
+                            />
+                        </label>
 
                         <label>
                             Email *
@@ -580,6 +898,22 @@ export default function Accounts({ view }) {
                             </select>
                         </label>
 
+                        {view === "sellers" && editingItem.id === null && (
+                            <label>
+                                Mật khẩu (tối thiểu 8 ký tự, để trống sẽ tự tạo)
+                                <input
+                                    type="password"
+                                    value={editingItem.password || ""}
+                                    onChange={(e) =>
+                                        setEditingItem({
+                                            ...editingItem,
+                                            password: e.target.value,
+                                        })
+                                    }
+                                />
+                            </label>
+                        )}
+
                         {formError && (
                             <p className="ad-error" role="alert">
                                 {formError}
@@ -590,6 +924,7 @@ export default function Accounts({ view }) {
                             <button
                                 type="button"
                                 className="btn"
+                                disabled={submitting}
                                 onClick={() => {
                                     setEditingItem(null);
                                     setFormError("");
@@ -597,17 +932,225 @@ export default function Accounts({ view }) {
                             >
                                 Hủy
                             </button>
-                            <button type="submit" className="btn primary">
-                                {view === "customers" && editingItem.id === null
-                                    ? "Thêm khách hàng"
-                                    : "Lưu thay đổi"}
+                            <button type="submit" className="btn primary" disabled={submitting}>
+                                {submitting
+                                    ? "Đang lưu…"
+                                    : editingItem.id === null
+                                        ? view === "customers"
+                                            ? "Thêm khách hàng"
+                                            : "Thêm người bán"
+                                        : "Lưu thay đổi"}
                             </button>
                         </div>
                     </form>
                 </Dialog>
             )}
 
-            {toast && <Toast>{toast}</Toast>}
+            {/* Modal Xóa Người bán */}
+            {deleteTarget && (
+                <ConfirmModal
+                    title="Xóa người bán?"
+                    confirmLabel="Xóa"
+                    danger
+                    busy={deleting}
+                    error={deleteError}
+                    onClose={() => {
+                        if (!deleting) {
+                            setDeleteError("");
+                            setDeleteTarget(null);
+                        }
+                    }}
+                    onConfirm={handleConfirmDeleteSeller}
+                >
+                    Bạn chắc chắn muốn xóa người bán <strong>{deleteTarget.name}</strong> (
+                    {deleteTarget.code})? Hành động này không thể hoàn tác.
+                </ConfirmModal>
+            )}
+
+            {/* Modal Xem chi tiết Hồ sơ đăng ký hoặc Cửa hàng */}
+            {detailItem && (view === "approve-sellers" || view === "stores") && (
+                <Dialog
+                    title={
+                        view === "approve-sellers"
+                            ? `Hồ sơ đăng ký (${detailItem.code})`
+                            : `Thông tin cửa hàng (${detailItem.code})`
+                    }
+                    onClose={() => setDetailItem(null)}
+                >
+                    <dl className="ad-profile-meta" style={{ borderTop: 0, paddingTop: 0, marginTop: 0 }}>
+                        <div>
+                            <dt>Trạng thái</dt>
+                            <dd style={{ marginTop: 4 }}>{renderStatus(detailItem.status)}</dd>
+                        </div>
+                        {view === "approve-sellers" ? (
+                            <>
+                                <div>
+                                    <dt>Họ tên người đăng ký</dt>
+                                    <dd>{detailItem.name}</dd>
+                                </div>
+                                <div>
+                                    <dt>Tên cửa hàng đăng ký</dt>
+                                    <dd>{detailItem.store_name}</dd>
+                                </div>
+                                <div>
+                                    <dt>Email</dt>
+                                    <dd>{detailItem.email}</dd>
+                                </div>
+                                <div>
+                                    <dt>Số điện thoại</dt>
+                                    <dd>{detailItem.phone}</dd>
+                                </div>
+                                <div>
+                                    <dt>Địa chỉ</dt>
+                                    <dd>{detailItem.address || "—"}</dd>
+                                </div>
+                                <div>
+                                    <dt>Mô tả</dt>
+                                    <dd>{detailItem.description || "—"}</dd>
+                                </div>
+                                <div>
+                                    <dt>Ngày gửi</dt>
+                                    <dd>{detailItem.submitted_at || "—"}</dd>
+                                </div>
+                                {detailItem.status === "rejected" && (
+                                    <div>
+                                        <dt>Lý do từ chối</dt>
+                                        <dd className="ad-error" style={{ marginTop: 4 }}>
+                                            {detailItem.rejection_reason || "—"}
+                                        </dd>
+                                    </div>
+                                )}
+                            </>
+                        ) : (
+                            <>
+                                <div>
+                                    <dt>Tên cửa hàng</dt>
+                                    <dd>{detailItem.store_name}</dd>
+                                </div>
+                                <div>
+                                    <dt>Chủ cửa hàng</dt>
+                                    <dd>{detailItem.owner_name}</dd>
+                                </div>
+                                <div>
+                                    <dt>Email</dt>
+                                    <dd>{detailItem.email}</dd>
+                                </div>
+                                <div>
+                                    <dt>Số điện thoại</dt>
+                                    <dd>{detailItem.phone}</dd>
+                                </div>
+                                <div>
+                                    <dt>Ngày đăng ký</dt>
+                                    <dd>{detailItem.created_at || "—"}</dd>
+                                </div>
+                            </>
+                        )}
+                    </dl>
+
+                    <div className="ad-actions">
+                        {view === "approve-sellers" && detailItem.status === "pending" && (
+                            <>
+                                <button
+                                    type="button"
+                                    className="btn"
+                                    style={DANGER_SOFT_STYLE}
+                                    disabled={busyId === detailItem.id}
+                                    onClick={() => openRejectModal(detailItem)}
+                                >
+                                    Từ chối
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn primary"
+                                    disabled={busyId === detailItem.id}
+                                    onClick={() => handleApproveRegistration(detailItem)}
+                                >
+                                    Duyệt hồ sơ
+                                </button>
+                            </>
+                        )}
+                        {view === "stores" && (
+                            <button
+                                type="button"
+                                className="btn"
+                                style={
+                                    detailItem.status === "active"
+                                        ? DANGER_SOFT_STYLE
+                                        : SUCCESS_SOFT_STYLE
+                                }
+                                disabled={busyId === detailItem.id}
+                                onClick={() => handleToggleLock(detailItem)}
+                            >
+                                {detailItem.status === "active"
+                                    ? "Khóa cửa hàng"
+                                    : "Mở khóa cửa hàng"}
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            className="btn"
+                            onClick={() => setDetailItem(null)}
+                        >
+                            Đóng
+                        </button>
+                    </div>
+                </Dialog>
+            )}
+
+            {/* Modal Từ chối hồ sơ kèm nhập lý do */}
+            {rejectTarget && (
+                <Dialog
+                    title={`Từ chối hồ sơ (${rejectTarget.code})`}
+                    onClose={() => {
+                        if (!submitting) {
+                            setRejectTarget(null);
+                            setRejectError("");
+                        }
+                    }}
+                >
+                    <form onSubmit={handleConfirmReject} style={{ display: "grid", gap: 14 }}>
+                        <p>
+                            Nhập lý do từ chối hồ sơ của <strong>{rejectTarget.name}</strong> (
+                            {rejectTarget.store_name}):
+                        </p>
+                        <label>
+                            Lý do từ chối *
+                            <textarea
+                                rows={3}
+                                required
+                                value={rejectReason}
+                                placeholder="Ví dụ: Thiếu giấy phép kinh doanh hoặc thông tin chưa chính xác..."
+                                onChange={(e) => setRejectReason(e.target.value)}
+                            />
+                        </label>
+
+                        {rejectError && (
+                            <p className="ad-error" role="alert">
+                                {rejectError}
+                            </p>
+                        )}
+
+                        <div className="ad-actions">
+                            <button
+                                type="button"
+                                className="btn"
+                                disabled={submitting}
+                                onClick={() => {
+                                    setRejectTarget(null);
+                                    setRejectError("");
+                                }}
+                            >
+                                Hủy
+                            </button>
+                            <button type="submit" className="btn danger" disabled={submitting}>
+                                {submitting ? "Đang xử lý…" : "Xác nhận từ chối"}
+                            </button>
+                        </div>
+                    </form>
+                </Dialog>
+            )}
+
+            {toast.message && <Toast error={toast.error}>{toast.message}</Toast>}
         </>
     );
 }

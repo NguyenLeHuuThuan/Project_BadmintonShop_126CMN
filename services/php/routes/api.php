@@ -5,6 +5,9 @@ use App\Http\Controllers\Api\Admin\CategoryController as AdminCategoryController
 use App\Http\Controllers\Api\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Api\Customer\CustomerProductController;
 use App\Http\Controllers\Api\Customer\HomeController;
+use App\Http\Controllers\Api\Admin\SellerController;
+use App\Http\Controllers\Api\Admin\SellerRegistrationController;
+use App\Http\Controllers\Api\Admin\StoreController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -53,6 +56,20 @@ Route::middleware(['auth:sanctum', 'role:admin'])
 
         // Thương hiệu: CRUD
         Route::apiResource('brands', AdminBrandController::class)->except(['show']);
+
+        // Quản lý người bán (CRUD)
+        Route::apiResource('sellers', SellerController::class);
+
+        // Duyệt đăng ký người bán (xem hồ sơ, duyệt, từ chối kèm lưu lý do)
+        Route::get('seller-registrations', [SellerRegistrationController::class, 'index']);
+        Route::get('seller-registrations/{registration}', [SellerRegistrationController::class, 'show']);
+        Route::patch('seller-registrations/{registration}/approve', [SellerRegistrationController::class, 'approve']);
+        Route::patch('seller-registrations/{registration}/reject', [SellerRegistrationController::class, 'reject']);
+
+        // Quản lý cửa hàng (xem, cập nhật trạng thái)
+        Route::get('stores', [StoreController::class, 'index']);
+        Route::get('stores/{store}', [StoreController::class, 'show']);
+        Route::patch('stores/{store}/status', [StoreController::class, 'updateStatus']);
     });
 // Admin routes
 require __DIR__ . '/admin_orders.php';
