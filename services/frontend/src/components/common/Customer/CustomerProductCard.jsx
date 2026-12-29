@@ -68,9 +68,11 @@ export default function ProductCard({ product }) {
                     </span>
                 </div>
 
-                <h3 className="font-bold text-[#1B2B4B] text-sm line-clamp-1 mb-1.5">
-                    {product.name}
-                </h3>
+                <Link to={`/products/${product.id}`} className="block">
+                    <h3 className="font-bold text-[#1B2B4B] text-sm line-clamp-1 mb-1.5 hover:text-red-600 transition">
+                        {product.name}
+                    </h3>
+                </Link>
 
                 <div className="flex items-center gap-1 text-xs mb-3">
                     <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />

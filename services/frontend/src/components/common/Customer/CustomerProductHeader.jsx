@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Search, Heart, ShoppingCart, User } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { readAuthSession } from "../../../api/authApi";
 import { cartApi } from "../../../api/Customer/accountApi";
 
@@ -16,8 +16,33 @@ const NAV_LINKS = [
 
 export default function Header({ account, cartQuantity }) {
     const location = useLocation();
+    const navigate = useNavigate();
     const [sessionUser, setSessionUser] = useState(null);
     const [cartCount, setCartCount] = useState(null);
+    const [searchKeyword, setSearchKeyword] = useState(() => {
+        return new URLSearchParams(location.search).get("search") || "";
+    });
+
+    // Đồng bộ ô tìm kiếm khi URL ?search=... thay đổi từ trang Sản phẩm
+    useEffect(() => {
+        const currentSearch = new URLSearchParams(location.search).get("search") || "";
+        setSearchKeyword(currentSearch);
+    }, [location.search]);
+
+    // Xử lý khi người dùng nhấn Tìm hoặc Enter trên thanh tìm kiếm
+    const handleSearchSubmit = (e) => {
+        e.preventDefault();
+        const params = new URLSearchParams(location.pathname === "/products" ? location.search : "");
+        const trimmed = searchKeyword.trim();
+        if (trimmed) {
+            params.set("search", trimmed);
+        } else {
+            params.delete("search");
+        }
+        params.delete("page");
+        const queryString = params.toString();
+        navigate(queryString ? `/products?${queryString}` : "/products");
+    };
     useEffect(() => {
         if (account !== undefined) return;
         let active = true;
@@ -68,20 +93,25 @@ export default function Header({ account, cartQuantity }) {
                 </Link>
 
                 <div className="order-3 md:order-2 w-full md:flex-1 md:max-w-2xl">
-                    <div className="relative flex items-center bg-gray-100 rounded-full p-1 pl-4 border border-gray-200">
+                    <form
+                        onSubmit={handleSearchSubmit}
+                        className="relative flex items-center bg-gray-100 rounded-full p-1 pl-4 border border-gray-200"
+                    >
                         <Search className="w-4 h-4 text-gray-400 mr-2 shrink-0" />
                         <input
                             type="text"
+                            value={searchKeyword}
+                            onChange={(e) => setSearchKeyword(e.target.value)}
                             placeholder="Tìm vợt Yonex, giày Victor, cầu lông..."
                             className="w-full bg-transparent text-sm text-gray-700 outline-none"
                         />
                         <button
-                            type="button"
+                            type="submit"
                             className="bg-[#1B2B4B] hover:bg-[#142038] text-white text-sm font-medium px-5 sm:px-6 py-2 rounded-full transition shrink-0"
                         >
                             Tìm
                         </button>
-                    </div>
+                    </form>
                 </div>
 
                 <div className="order-2 md:order-3 flex items-center gap-2 sm:gap-4 shrink-0">
