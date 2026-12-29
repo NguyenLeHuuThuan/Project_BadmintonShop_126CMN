@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\HomeController;
+use App\Http\Controllers\Api\CustomerProductController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\Admin\BrandController as AdminBrandController;
@@ -32,6 +33,10 @@ Route::prefix('home')->group(function () {
     Route::get('/products', [HomeController::class, 'products']);
     Route::get('/categories', [HomeController::class, 'categories']);
 });
+
+// Customer public product routes
+Route::get('/products', [CustomerProductController::class, 'index']);
+Route::get('/products/{id}', [CustomerProductController::class, 'show']);
 
 // Seller routes
 require __DIR__ . '/SellerApi.php';
