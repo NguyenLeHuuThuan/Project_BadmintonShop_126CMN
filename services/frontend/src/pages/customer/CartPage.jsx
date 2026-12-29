@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
     ArrowLeft,
     ChevronRight,
@@ -17,6 +17,7 @@ import { LoadState } from "../../components/common/Customer/AccountUI";
 import { AuthToast } from "../auth/AuthLayout";
 
 export default function CartPage() {
+    const navigate = useNavigate();
     const location = useLocation();
     const [cartItems, setCartItems] = useState([]);
     const [selectedIds, setSelectedIds] = useState([]);
@@ -416,9 +417,33 @@ export default function CartPage() {
                             </span>
                         </div>
 
-                        <button
+                        {/* <button
                             type="button"
                             disabled={selectedItems.length === 0}
+                            className="w-full bg-[#1B2B4B] hover:bg-[#142038] text-white text-sm font-semibold py-3 rounded-xl transition disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            Tiến hành thanh toán ({selectedQuantity})
+                        </button> */}
+                        {/* KAN-49 - Thanh toán sản phẩm đã chọn */}
+                        <button
+                            type="button"
+                            disabled={selectedItems.length === 0 || busy}
+                            onClick={() => {
+                                navigate("/checkout", {
+                                    state: {
+                                        source: "cart",
+                                        cartQuantity: totalQuantityInCart,
+                                        items: selectedItems.map((item) => ({
+                                            id: item.id,
+                                            name: item.product.name,
+                                            price: getUnitPrice(item),
+                                            image: item.product.thumbnail,
+                                            variant: item.variant?.variant_name || "",
+                                            quantity: item.quantity,
+                                        })),
+                                    },
+                                });
+                            }}
                             className="w-full bg-[#1B2B4B] hover:bg-[#142038] text-white text-sm font-semibold py-3 rounded-xl transition disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             Tiến hành thanh toán ({selectedQuantity})

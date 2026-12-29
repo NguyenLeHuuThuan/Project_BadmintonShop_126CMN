@@ -14,6 +14,7 @@ import SellerStorePage from "../pages/seller/SellerStorePage";
 import AuthPage from "../pages/auth/AuthPage";
 import OAuthSuccessToast from "../pages/auth/OAuthSuccessToast";
 import RequireAccount from "./RequireAccount";
+import CheckoutPage from "../pages/customer/CheckoutPage";
 
 const AUTH_PAGES = ["login", "register", "forgot-password", "verify-email", "reset-code", "verify-social", "reset-password"];
 const AdminApp = lazy(() => import("../admin/AdminApp"));
@@ -94,6 +95,8 @@ export default function AppRoutes() {
                 <Route path="/products" element={<ProductsPage />} />
                 <Route path="/products/:id" element={<ProductDetailPage />} />
                 <Route path="/cart" element={<CartPage />} />
+                {/* KAN-49 - Giao diện mua sản phẩm (Mock) */}
+                <Route path="/checkout" element={<CheckoutPage />} />
                 <Route element={<RequireAccount roles={["customer"]} editable />}>
                     <Route path="/profile/*" element={<Suspense fallback={<p role="status" className="p-6 text-center">Đang tải tài khoản…</p>}><ProfilePage /></Suspense>} />
                 </Route>
