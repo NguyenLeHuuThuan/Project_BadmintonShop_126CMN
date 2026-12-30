@@ -3,5 +3,13 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .env
+.env.*
+!.env.example
 /venv
+chroma_db/
+memory.db
+memory.db-wal
+memory.db-shm
+data/
+*.gguf
 storage/

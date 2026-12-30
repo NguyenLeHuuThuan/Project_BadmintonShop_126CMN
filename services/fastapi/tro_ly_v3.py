@@ -8,10 +8,11 @@ import re
 import sqlite3
 import threading
 import time
+import unicodedata
 
 import chromadb
 from dotenv import load_dotenv
-from openai import NotFoundError, OpenAI
+from openai import APIConnectionError, APITimeoutError, NotFoundError, OpenAI
 
 load_dotenv()
 
@@ -25,9 +26,10 @@ def _get_env(key: str, default: str = "") -> str:
 # ==========================================
 # 1. CẤU HÌNH 2 LÕI (LOCAL FINE-TUNED + CLOUD)
 # ==========================================
-DB_PATH = "memory.db"
-CHROMA_PATH = "./chroma_db"
-DOCS_DIR = "docs"
+DATA_DIR = _get_env("DATA_DIR", ".")
+DB_PATH = _get_env("DB_PATH", os.path.join(DATA_DIR, "memory.db"))
+CHROMA_PATH = _get_env("CHROMA_PATH", os.path.join(DATA_DIR, "chroma_db"))
+DOCS_DIR = _get_env("DOCS_DIR", "docs")
 
 LOCAL_BASE_URL = _get_env("LOCAL_BASE_URL", "http://localhost:11434/v1")
 LOCAL_EMBED_MODEL = _get_env("LOCAL_EMBED_MODEL", "bge-m3")
@@ -43,6 +45,18 @@ def _get_int_env(key: str, default: int, min_value: int = 1) -> int:
         return default
 
 
+def _get_float_env(key: str, default: float, min_value: float = 1.0) -> float:
+    raw = _get_env(key, str(default))
+    try:
+        parsed = float(raw)
+        return max(min_value, parsed)
+    except ValueError:
+        return default
+
+
+LOCAL_TIMEOUT = _get_float_env("LOCAL_TIMEOUT", 120.0, min_value=10.0)
+LOCAL_MAX_TOKENS = _get_int_env("LOCAL_MAX_TOKENS", 450, min_value=100)
+
 CLOUD_BASE_URL = _get_env("CLOUD_BASE_URL", "")
 CLOUD_API_KEY = _get_env("CLOUD_API_KEY", "")
 CLOUD_MODEL = _get_env("CLOUD_MODEL", "openai/gpt-oss-120b")
@@ -55,7 +69,12 @@ SEND_MEMORY_TO_CLOUD = _get_env("SEND_MEMORY_TO_CLOUD", "false").lower() == "tru
 DEFAULT_IMAGE_QUERY = "Nhận diện sản phẩm trong ảnh và gợi ý mẫu phù hợp tại shop."
 
 # Đặt timeout rõ ràng cho cả Local và Cloud để tránh treo server
-local_client = OpenAI(base_url=LOCAL_BASE_URL, api_key="ollama", timeout=60.0)
+local_client = OpenAI(
+    base_url=LOCAL_BASE_URL,
+    api_key="ollama",
+    timeout=LOCAL_TIMEOUT,
+    max_retries=0,
+)
 
 _INVALID_KEYS = ("dien_", "your_", "replace_", "example_")
 _has_valid_cloud_key = bool(CLOUD_API_KEY) and not CLOUD_API_KEY.lower().startswith(_INVALID_KEYS)
@@ -84,12 +103,16 @@ def get_session_stats() -> dict[str, int]:
 # 2. TRÍ NHỚ DÀI HẠN (SQLITE - WAL + ĐÓNG KẾT NỐI TƯỜNG MINH)
 # ==========================================
 def connect_memory_db(db_path: str = DB_PATH) -> sqlite3.Connection:
+    parent = os.path.dirname(os.path.abspath(db_path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     conn = sqlite3.connect(db_path, timeout=5.0)
     conn.execute("PRAGMA busy_timeout=5000;")
     return conn
 
 
 def init_memory_db(db_path: str = DB_PATH) -> None:
+    os.makedirs(DATA_DIR, exist_ok=True)
     with closing(connect_memory_db(db_path)) as conn:
         conn.execute("PRAGMA journal_mode=WAL;")
         with conn:
@@ -130,6 +153,7 @@ def load_memories_text(db_path: str = DB_PATH) -> str:
 # 3. KHO TRI THỨC RAG (100% LOCAL + DỌN CHUNK MỒ CÔI)
 # ==========================================
 def init_vector_db(chroma_path: str = CHROMA_PATH):
+    os.makedirs(os.path.abspath(chroma_path), exist_ok=True)
     chroma = chromadb.PersistentClient(path=chroma_path)
     return chroma.get_or_create_collection(
         "knowledge", metadata={"hnsw:space": "cosine"}
@@ -202,18 +226,93 @@ def index_docs(collection, docs_dir: str = DOCS_DIR) -> dict:
     }
 
 
+_KEYWORD_STOP_WORDS = {
+    "la", "va", "cua", "cho", "co", "khong", "duoc", "toi", "minh", "em", "anh", "chi",
+    "ban", "shop", "voi", "nhu", "the", "nao", "gi", "cac", "nhung", "mot", "nay", "kia",
+    "hay", "hoac", "thi", "ma", "o", "tai", "tu", "den", "trong", "ngoai", "nen", "can",
+    "muon", "hoi", "xin", "chao", "nhe", "nhi", "bao", "nhieu", "sao", "dau", "luc",
+}
+
+
+def _normalize_for_keyword(text: str) -> str:
+    lowered = (text or "").lower().replace("đ", "d")
+    decomposed = unicodedata.normalize("NFKD", lowered)
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    cleaned = re.sub(r"[^a-z0-9\s]", " ", stripped)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def retrieve_context_keyword(
+    query: str, docs_dir: str = DOCS_DIR, top_k: int = 3
+):
+    """Fallback đọc & khớp từ khóa trực tiếp trên docs/ khi không kết nối được Ollama / ChromaDB."""
+    if not os.path.isdir(docs_dir):
+        return "KHÔNG CÓ TÀI LIỆU LIÊN QUAN.", [], 0.0
+
+    norm_query = _normalize_for_keyword(query)
+    tokens = [
+        t for t in dict.fromkeys(norm_query.split())
+        if len(t) >= 2 and t not in _KEYWORD_STOP_WORDS
+    ]
+    if not tokens:
+        return "KHÔNG CÓ TÀI LIỆU LIÊN QUAN.", [], 0.0
+
+    files = sorted(
+        glob.glob(os.path.join(docs_dir, "*.md"))
+        + glob.glob(os.path.join(docs_dir, "*.txt"))
+    )
+    scored_chunks = []
+    for path in files:
+        filename = os.path.basename(path)
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                content = f.read()
+        except OSError:
+            continue
+        for chunk in chunk_markdown(content):
+            norm_chunk = _normalize_for_keyword(chunk)
+            if not norm_chunk:
+                continue
+            chunk_words = set(norm_chunk.split())
+            matched = sum(1 for tok in tokens if tok in chunk_words or tok in norm_chunk)
+            if matched == 0:
+                continue
+            ratio = matched / len(tokens)
+            score = round(min(0.95, 0.35 + 0.55 * ratio), 3)
+            scored_chunks.append((score, matched, filename, chunk))
+
+    if not scored_chunks:
+        return "KHÔNG CÓ TÀI LIỆU LIÊN QUAN.", [], 0.0
+
+    scored_chunks.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    top = scored_chunks[:top_k]
+    selected_blocks = [f"[Nguồn: {fname}]\n{chunk}" for _, _, fname, chunk in top]
+    sources = [{"source": fname, "score": score} for score, _, fname, _ in top]
+    return "\n\n".join(selected_blocks), sources, top[0][0]
+
+
 def retrieve_context(
     collection, query: str, top_k: int = 3, min_similarity: float = 0.45
 ):
-    if collection.count() == 0:
-        return "KHÔNG CÓ TÀI LIỆU LIÊN QUAN.", [], 0.0
+    if collection is None:
+        return retrieve_context_keyword(query, top_k=top_k)
 
-    n_results = min(top_k, collection.count())
-    results = collection.query(
-        query_embeddings=[get_embedding(query)],
-        n_results=n_results,
-        include=["documents", "metadatas", "distances"],
-    )
+    try:
+        if collection.count() == 0:
+            return retrieve_context_keyword(query, top_k=top_k)
+        n_results = min(top_k, collection.count())
+        results = collection.query(
+            query_embeddings=[get_embedding(query)],
+            n_results=n_results,
+            include=["documents", "metadatas", "distances"],
+        )
+    except Exception as err:
+        logging.warning(
+            "[RAG KEYWORD FALLBACK] %s: %s",
+            type(err).__name__,
+            mask_sensitive_text(str(err)),
+        )
+        return retrieve_context_keyword(query, top_k=top_k)
 
     selected_blocks, sources = [], []
     best_score = 0.0
@@ -616,12 +715,24 @@ def call_cloud_llm(
 def call_local_llm(system_prompt: str, query: str, history=None) -> tuple[str, str, str | None]:
     """Ưu tiên chạy model fine-tune (tro-ly-it); nếu máy thành viên chưa có thì tự fallback sang LOCAL_FALLBACK_MODEL."""
     try:
-        answer = call_llm(local_client, LOCAL_LLM_MODEL, system_prompt, query, history)
+        answer = call_llm(
+            local_client,
+            LOCAL_LLM_MODEL,
+            system_prompt,
+            query,
+            history,
+            max_tokens=LOCAL_MAX_TOKENS,
+        )
         return answer, LOCAL_LLM_MODEL, None
     except NotFoundError:
         if LOCAL_FALLBACK_MODEL and LOCAL_FALLBACK_MODEL != LOCAL_LLM_MODEL:
             answer = call_llm(
-                local_client, LOCAL_FALLBACK_MODEL, system_prompt, query, history
+                local_client,
+                LOCAL_FALLBACK_MODEL,
+                system_prompt,
+                query,
+                history,
+                max_tokens=LOCAL_MAX_TOKENS,
             )
             note = (
                 f"Máy chưa cài '{LOCAL_LLM_MODEL}' -> tự chuyển sang model dự phòng "
@@ -802,13 +913,27 @@ def ask_hybrid_assistant(
                 product_context=product_context,
                 vision_context=vision_context,
             )
-            answer, model_used, local_note = call_local_llm(
-                sys_local, effective_query, history
-            )
-            note = f"Cloud lỗi ({type(e).__name__}) -> tự động Fallback về Local ({model_used})"
-            if local_note:
-                note = f"{note} | {local_note}"
-            record_session_stat("FALLBACK_TO_LOCAL")
+            try:
+                answer, model_used, local_note = call_local_llm(
+                    sys_local, effective_query, history
+                )
+                note = f"Cloud lỗi ({type(e).__name__}) -> tự động Fallback về Local ({model_used})"
+                if local_note:
+                    note = f"{note} | {local_note}"
+                record_session_stat("FALLBACK_TO_LOCAL")
+            except Exception as local_err:
+                logging.warning(
+                    "[LOCAL OFFLINE] %s: %s",
+                    type(local_err).__name__,
+                    mask_sensitive_text(str(local_err)),
+                )
+                answer = (
+                    "Hiện trợ lý đang tạm gián đoạn kết nối tới máy chủ xử lý. "
+                    "Bạn vui lòng thử lại sau ít phút nhé."
+                )
+                model_used = "offline"
+                note = f"Cả Cloud ({type(e).__name__}) và Local ({type(local_err).__name__}) đều tạm không khả dụng"
+                record_session_stat("FALLBACK_TO_LOCAL")
     else:
         sys_local = build_system_prompt(
             context_text,
@@ -817,12 +942,100 @@ def ask_hybrid_assistant(
             product_context=product_context,
             vision_context=vision_context,
         )
-        answer, model_used, local_note = call_local_llm(
-            sys_local, effective_query, history
-        )
-        if local_note:
-            note = f"{reason} | {local_note}"
-        record_session_stat("LOCAL")
+        try:
+            answer, model_used, local_note = call_local_llm(
+                sys_local, effective_query, history
+            )
+            if local_note:
+                note = f"{reason} | {local_note}"
+            record_session_stat("LOCAL")
+        except Exception as local_err:
+            logging.warning(
+                "[LOCAL ERROR] %s: %s",
+                type(local_err).__name__,
+                mask_sensitive_text(str(local_err)),
+            )
+            if cloud_client is not None and not privacy_hit and mode != "local":
+                safe_context = mask_sensitive_text(context_text)
+                safe_query = mask_sensitive_text(effective_query)
+                safe_history = mask_history(history)
+                safe_product_context = (
+                    mask_sensitive_text(product_context)
+                    if product_context and product_context.strip()
+                    else None
+                )
+                safe_vision_context = (
+                    mask_sensitive_text(vision_context)
+                    if vision_context and vision_context.strip()
+                    else None
+                )
+                sys_cloud = build_system_prompt(
+                    safe_context,
+                    memories_text,
+                    route="CLOUD",
+                    product_context=safe_product_context,
+                    vision_context=safe_vision_context,
+                )
+                try:
+                    answer, model_used, cloud_note = call_cloud_llm(
+                        sys_cloud, safe_query, safe_history
+                    )
+                    actual_route = "CLOUD"
+                    note = f"Ollama không khả dụng ({type(local_err).__name__}) -> tự động chuyển sang Cloud ({model_used})"
+                    if cloud_note:
+                        note = f"{note} | {cloud_note}"
+                    record_session_stat("CLOUD")
+                except Exception as cloud_err:
+                    logging.warning(
+                        "[LOCAL->CLOUD FALLBACK ERROR] %s: %s",
+                        type(cloud_err).__name__,
+                        mask_sensitive_text(str(cloud_err)),
+                    )
+                    answer = (
+                        "Hiện trợ lý đang tạm gián đoạn kết nối. "
+                        "Bạn vui lòng thử lại sau ít phút nhé."
+                    )
+                    model_used = "offline"
+                    note = f"Không kết nối được Ollama ({type(local_err).__name__}) và Cloud lỗi ({type(cloud_err).__name__})"
+            else:
+                is_timeout = (
+                    isinstance(local_err, APITimeoutError)
+                    or "timed out" in str(local_err).lower()
+                )
+                if privacy_hit:
+                    answer = (
+                        "Thông tin bạn hỏi thuộc phạm vi nội bộ nên hệ thống chỉ xử lý riêng tư. "
+                        "Hiện bộ phận xử lý nội bộ đang tạm bận, bạn vui lòng thử lại sau ít phút nhé."
+                    )
+                elif mode == "local":
+                    if is_timeout:
+                        answer = (
+                            "Trợ lý đang xử lý hơi lâu ở chế độ Nhanh (Nội bộ). "
+                            "Bạn vui lòng bấm Thử lại hoặc chuyển sang chế độ Tự động / Chuyên sâu "
+                            "để nhận phản hồi nhanh hơn nhé."
+                        )
+                    else:
+                        answer = (
+                            "Hiện chế độ Nhanh (Nội bộ) tạm thời chưa sẵn sàng. "
+                            "Bạn vui lòng bấm Thử lại sau ít giây hoặc chuyển sang chế độ Tự động / Chuyên sâu nhé."
+                        )
+                else:
+                    if is_timeout:
+                        answer = (
+                            "Trợ lý đang xử lý hơi lâu hơn bình thường. "
+                            "Bạn vui lòng bấm Thử lại sau ít giây nhé."
+                        )
+                    else:
+                        answer = (
+                            "Trợ lý tạm thời bị gián đoạn kết nối. "
+                            "Bạn vui lòng bấm Thử lại sau ít phút nhé."
+                        )
+                model_used = "offline"
+                note = (
+                    f"Ollama xử lý quá thời gian chờ ({LOCAL_TIMEOUT:.0f}s - {type(local_err).__name__})"
+                    if is_timeout
+                    else f"Không kết nối được Ollama ({type(local_err).__name__})"
+                )
 
     if vision_notice:
         answer = f"{answer}\n\n{vision_notice}".strip()

@@ -14,7 +14,9 @@ from tro_ly_v3 import (
     CLOUD_MAX_TOKENS,
     CLOUD_MODEL,
     CLOUD_VISION_MODEL,
+    DATA_DIR,
     DB_PATH,
+    DOCS_DIR,
     LOCAL_EMBED_MODEL,
     LOCAL_FALLBACK_MODEL,
     LOCAL_LLM_MODEL,
@@ -50,20 +52,25 @@ ALLOW_CREDENTIALS = "*" not in ALLOWED_ORIGINS
 async def lifespan(app: FastAPI):
     global kb_collection
     init_memory_db()
-    kb_collection = init_vector_db()
     try:
+        kb_collection = init_vector_db()
         stats = index_docs(kb_collection)
         print(
             f"[STARTUP] Đã nạp {stats['files']} file ({stats['chunks']} đoạn, "
             f"dọn {stats['deleted_stale_chunks']} đoạn cũ)."
         )
     except APIConnectionError:
-        print("[CẢNH BÁO] Chưa kết nối được Ollama. Hãy bật Ollama rồi gọi POST /api/reindex.")
+        print(
+            "[CẢNH BÁO] Chưa kết nối được Ollama. FastAPI vẫn khởi chạy và sẽ dùng "
+            "Keyword RAG Fallback (+ Cloud nếu có CLOUD_API_KEY). Bật Ollama rồi gọi POST /api/reindex."
+        )
     except NotFoundError:
         print(
             f"[CẢNH BÁO] Thiếu model embedding '{LOCAL_EMBED_MODEL}'. "
-            f"Chạy lệnh: ollama pull {LOCAL_EMBED_MODEL}"
+            f"Sẽ tạm dùng Keyword RAG Fallback. Chạy lệnh: ollama pull {LOCAL_EMBED_MODEL}"
         )
+    except Exception as e:
+        print(f"[CẢNH BÁO] Không khởi tạo được ChromaDB ({type(e).__name__}: {e}). Sẽ dùng Keyword RAG Fallback.")
     yield
 
 
@@ -182,6 +189,10 @@ class MemoryRequest(BaseModel):
 
 @app.get("/health")
 def health_check():
+    try:
+        indexed_chunks = kb_collection.count() if kb_collection else 0
+    except Exception:
+        indexed_chunks = 0
     return {
         "status": "ok",
         "local_model": LOCAL_LLM_MODEL,
@@ -191,16 +202,15 @@ def health_check():
         "cloud_fallback_model": CLOUD_FALLBACK_MODEL if cloud_client else None,
         "cloud_vision_model": CLOUD_VISION_MODEL if cloud_client else None,
         "cloud_max_tokens": CLOUD_MAX_TOKENS,
-        "indexed_chunks": kb_collection.count() if kb_collection else 0,
+        "data_dir": DATA_DIR,
+        "docs_dir": DOCS_DIR,
+        "indexed_chunks": indexed_chunks,
         "session_stats": get_session_stats(),
     }
 
 
 @app.post("/api/chat")
 def chat_endpoint(req: ChatRequest):
-    if kb_collection is None:
-        raise HTTPException(status_code=503, detail="Kho tri thức RAG chưa sẵn sàng.")
-
     history_dicts = [m.model_dump() for m in req.history]
     try:
         return ask_hybrid_assistant(
