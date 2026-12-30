@@ -4,6 +4,12 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { readAuthSession } from "../../../api/authApi";
 import { cartApi } from "../../../api/Customer/accountApi";
 
+const ACCOUNT_PATHS = {
+    seller: "/seller/finance?view=profile",
+    admin: "/admin/profile",
+    customer: "/profile",
+};
+
 const NAV_LINKS = [
     { label: "Trang chủ", to: "/", exact: true },
     { label: "Sản phẩm", to: "/products", exact: true },
@@ -51,6 +57,7 @@ export default function Header({ account, cartQuantity }) {
         return () => { active = false; };
     }, [account, location.pathname]);
     const user = account === undefined ? sessionUser : account;
+    const accountPath = user ? (ACCOUNT_PATHS[user.role] ?? "/profile") : "/login";
     useEffect(() => {
         if (cartQuantity !== undefined || user?.role !== "customer") return;
         const controller = new AbortController();
@@ -141,8 +148,8 @@ export default function Header({ account, cartQuantity }) {
                     </Link>
 
                     <Link
-                        to="/profile"
-                        title={user ? `${user.name} · ${user.email}` : "Tài khoản"}
+                        to={accountPath}
+                        title={user ? `${user.name} · ${user.email}` : "Đăng nhập / Tài khoản"}
                         aria-label={user ? `Tài khoản của ${user.name}` : "Tài khoản"}
                         className="flex items-center gap-2 border border-gray-200 rounded-full px-3 sm:px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
                     >

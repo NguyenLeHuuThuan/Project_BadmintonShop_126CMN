@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
-import { readAuthSession } from "../api/authApi";
+import { peekAuthSession, readAuthSession, updateCachedAuthUser } from "../api/authApi";
 
 const profileFields = ["name", "email", "phone", "birthday", "gender", "avatar"];
 const editableFields = user => Object.fromEntries(profileFields.filter(field => Object.hasOwn(user, field)).map(field => [field, user[field]]));
@@ -8,7 +8,7 @@ const editableFields = user => Object.fromEntries(profileFields.filter(field => 
 export default function RequireAccount({ roles, forbidden, editable = false }) {
     const { pathname, search, hash } = useLocation();
     const intended = pathname + search + hash;
-    const [session, setSession] = useState();
+    const [session, setSession] = useState(() => peekAuthSession());
     const [failed, setFailed] = useState(false);
     const revision = useRef(0);
 
@@ -16,7 +16,9 @@ export default function RequireAccount({ roles, forbidden, editable = false }) {
         revision.current++;
         setSession(current => {
             if (current?.user?.id !== profile.id) return current;
-            return { ...current, user: { ...current.user, ...editableFields(profile) } };
+            const next = { ...current, user: { ...current.user, ...editableFields(profile) } };
+            updateCachedAuthUser(next.user);
+            return next;
         });
     }
 
@@ -29,14 +31,21 @@ export default function RequireAccount({ roles, forbidden, editable = false }) {
             try {
                 const result = await readAuthSession();
                 if (current && sequence === latest) {
-                    setSession(previous => result.user && revision.current !== expectedRevision
-                        && previous?.user?.id === result.user.id
-                        ? { ...result, user: { ...result.user, ...editableFields(previous.user) } }
-                        : result);
+                    setSession(previous => {
+                        if (result.user && revision.current !== expectedRevision
+                            && previous?.user?.id === result.user.id) {
+                            const merged = { ...result, user: { ...result.user, ...editableFields(previous.user) } };
+                            updateCachedAuthUser(merged.user);
+                            return merged;
+                        }
+                        return result;
+                    });
                     setFailed(false);
                 }
             } catch {
-                if (current && sequence === latest) setFailed(true);
+                if (current && sequence === latest) {
+                    setFailed(prev => prev || !peekAuthSession()?.user);
+                }
             }
         }
         verify();

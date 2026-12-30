@@ -22,12 +22,30 @@ if [ $# -gt 0 ]; then
         exec gosu "${WWWUSER:-sail}" "$@"
     fi
 else
-    if [ ! -f /var/www/html/vendor/autoload.php ] && [ -f /var/www/html/composer.json ]; then
-        echo "vendor/autoload.php not found. Running composer install inside container..."
-        if [ "$SUPERVISOR_PHP_USER" = "root" ]; then
-            composer install --working-dir=/var/www/html --no-interaction
-        else
-            gosu "${WWWUSER:-sail}" composer install --working-dir=/var/www/html --no-interaction
+    mkdir -p /var/www/html/vendor
+    chown "${WWWUSER:-sail}" /var/www/html/vendor 2>/dev/null || chown sail:sail /var/www/html/vendor 2>/dev/null || true
+
+    LOCK_HASH=""
+    if [ -f /var/www/html/composer.lock ]; then
+        LOCK_HASH="$(md5sum /var/www/html/composer.lock | awk '{print $1}')"
+    fi
+    INSTALLED_HASH=""
+    if [ -f /var/www/html/vendor/.composer.lock.md5 ]; then
+        INSTALLED_HASH="$(cat /var/www/html/vendor/.composer.lock.md5)"
+    fi
+
+    if [ ! -f /var/www/html/vendor/autoload.php ] || { [ -n "$LOCK_HASH" ] && [ "$LOCK_HASH" != "$INSTALLED_HASH" ]; }; then
+        if [ -f /var/www/html/composer.json ]; then
+            echo "Syncing Composer dependencies inside container vendor volume..."
+            if [ "$SUPERVISOR_PHP_USER" = "root" ]; then
+                composer install --working-dir=/var/www/html --no-interaction
+            else
+                gosu "${WWWUSER:-sail}" composer install --working-dir=/var/www/html --no-interaction
+            fi
+            if [ -n "$LOCK_HASH" ]; then
+                echo "$LOCK_HASH" > /var/www/html/vendor/.composer.lock.md5
+                chown "${WWWUSER:-sail}" /var/www/html/vendor/.composer.lock.md5 2>/dev/null || true
+            fi
         fi
     fi
 

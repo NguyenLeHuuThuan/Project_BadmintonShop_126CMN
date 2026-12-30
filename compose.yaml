@@ -15,6 +15,10 @@ services:
         environment:
             WWWUSER: '${WWWUSER:-1000}'
             LARAVEL_SAIL: 1
+            PHP_CLI_SERVER_WORKERS: '${PHP_CLI_SERVER_WORKERS:-4}'
+            SESSION_DRIVER: '${PHP_SESSION_DRIVER:-redis}'
+            CACHE_STORE: '${PHP_CACHE_STORE:-redis}'
+            REDIS_HOST: '${REDIS_HOST:-redis}'
             DB_DATABASE: '${DB_DATABASE:-badminton_shop}'
             DB_USERNAME: '${DB_USERNAME:-sail}'
             DB_PASSWORD: '${DB_PASSWORD:-password}'
@@ -23,6 +27,7 @@ services:
             IGNITION_LOCAL_SITES_PATH: '${PWD}/services/php'
         volumes:
             - './services/php:/var/www/html'
+            - 'badminton-php-vendor:/var/www/html/vendor'
         networks:
             - badminton-net
         depends_on:
@@ -136,4 +141,6 @@ volumes:
     badminton-redis:
         driver: local
     badminton-ai-data:
+        driver: local
+    badminton-php-vendor:
         driver: local
