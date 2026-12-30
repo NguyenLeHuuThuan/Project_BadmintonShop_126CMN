@@ -46,13 +46,16 @@ venv/
 # Personal notes
 MY_FEATURES_LOG.md
 
-# AI_RAG (Hybrid Chatbot)
-AI_RAG/.env
-AI_RAG/.env.*
-!AI_RAG/.env.example
-AI_RAG/chroma_db/
-AI_RAG/memory.db
-AI_RAG/memory.db-wal
-AI_RAG/memory.db-shm
+# FastAPI Chatbot (Hybrid AI RAG)
+services/fastapi/.env
+services/fastapi/.env.*
+!services/fastapi/.env.example
+services/fastapi/.venv/
+services/fastapi/chroma_db/
+services/fastapi/memory.db
+services/fastapi/memory.db-wal
+services/fastapi/memory.db-shm
+services/fastapi/data/
+services/fastapi/__pycache__/
 *.gguf
 

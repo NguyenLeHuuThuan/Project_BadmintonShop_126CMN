@@ -50,7 +50,7 @@ class ChatService
             return [
                 'status' => 'offline',
                 'ai_url' => $baseUrl,
-                'detail' => 'Không kết nối được dịch vụ AI_RAG. Vui lòng khởi chạy AI_RAG\\start_ai.bat.',
+                'detail' => 'Không kết nối được dịch vụ AI (services/fastapi). Vui lòng kiểm tra container bằng lệnh: docker compose up -d fastapi.',
             ];
         }
     }
@@ -163,15 +163,26 @@ class ChatService
         }
 
         $baseUrl = $this->fastApiBaseUrl();
-        $timeout = max(5, (int) config('services.fastapi.timeout', 60));
+        $timeout = max(5, (int) config('services.fastapi.timeout', 150));
 
         try {
             $response = Http::acceptJson()
                 ->timeout($timeout)
                 ->post("{$baseUrl}/api/chat", $payload);
-        } catch (ConnectionException) {
+        } catch (ConnectionException $e) {
+            $errorMessage = strtolower($e->getMessage());
+            $isTimeout = str_contains($errorMessage, 'curl error 28')
+                || str_contains($errorMessage, 'timed out')
+                || str_contains($errorMessage, 'timeout');
+
+            if ($isTimeout) {
+                throw new ChatServiceUnavailableException(
+                    'Trợ lý đang xử lý hơi lâu ở chế độ nội bộ, bạn vui lòng bấm Thử lại hoặc chuyển sang chế độ Tự động / Chuyên sâu để nhận phản hồi nhanh hơn nhé.'
+                );
+            }
+
             throw new ChatServiceUnavailableException(
-                'Trợ lý AI hiện chưa sẵn sàng. Vui lòng kiểm tra AI_RAG (cổng 8001) và Ollama đang chạy.'
+                'Trợ lý tạm thời bị gián đoạn kết nối, bạn vui lòng bấm Thử lại sau vài giây nhé.'
             );
         }
 
