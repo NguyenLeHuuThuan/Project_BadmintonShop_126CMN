@@ -89,14 +89,13 @@ Dự án gốc (Base / nhánh `main`) xây dựng website thương mại điện
     │       ├── routes/           # React Router & ProtectedRoute theo role
     │       └── utils/            # Hàm tiện ích (format tiền VND, ngày giờ...)
     │
-    └── fastapi/                  # === CHATBOT TRỢ LÝ AI ===
-        └── app/
-            ├── main.py           # Entrypoint FastAPI (/health + gắn router)
-            ├── core/             # Biến môi trường & cấu hình
-            ├── db/               # Kết nối MySQL / Vector DB
-            ├── models/           # Schema Pydantic / ORM
-            ├── rag/              # Logic AI / RAG tư vấn chọn đồ cầu lông
-            └── routes/           # Endpoint API cho chatbot (/api/chat...)
+    └── fastapi/                  # === CHATBOT TRỢ LÝ AI (Hybrid AI RAG + Vision) ===
+        ├── api_server.py         # Entrypoint FastAPI (/health, /api/chat, /api/reindex, /api/memories)
+        ├── tro_ly_v3.py          # Lõi Hybrid RAG (ChromaDB + Keyword RAG fallback + Ollama/Cloud Vision)
+        ├── docs/                 # Tài liệu kiến thức cửa hàng (.md) cho RAG
+        ├── requirements.txt      # 5 gói Python đã ghim phiên bản (fastapi, uvicorn, openai, chromadb, python-dotenv)
+        ├── Dockerfile            # Image Python 3.13 + /app/data (named volume badminton-ai-data)
+        └── .env.example          # Biến môi trường mẫu (CLOUD_API_KEY để trống)
 ```
 
 ---
@@ -224,14 +223,15 @@ Có thể chạy **chỉ MySQL & Redis bằng Docker**, còn Laravel & ReactJS c
    npm install
    npm run dev
    ```
-5. **Chạy FastAPI Chatbot (tùy chọn)** (Terminal 3, cần Python >= 3.11):
+5. **Chạy FastAPI Chatbot (tùy chọn — ngoài Docker)** (Terminal 3, cần Python >= 3.11):
    ```sh
    cd services/fastapi
    python -m venv .venv
    # Windows: .venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
    pip install -r requirements.txt
-   uvicorn app.main:app --reload --port 8001
+   uvicorn api_server:app --reload --port 8001
    ```
+   *(Hoặc chạy bằng Docker chỉ với 1 lệnh `docker compose up -d --build`. Chi tiết 3 chế độ Ollama/Groq Cloud/Local xem **[CHATBOT_GUIDE.md](./CHATBOT_GUIDE.md)**.)*
 
 ---
 
@@ -255,7 +255,7 @@ Nếu không dùng `php artisan migrate --seed`, bạn có thể nạp trực ti
 | Seller | `seller@badmintonshop.local` | `seller` |
 | Customer | `customer@badmintonshop.local` | `customer` |
 
-> **Cấu hình dịch vụ bên thứ 3 (khi làm tính năng tương ứng)**: Điền các biến `MAIL_*` (Mailtrap), `GOOGLE_*`, `FACEBOOK_*`, `STRIPE_*` trong `services/php/.env`, `VITE_STRIPE_PUBLIC_KEY` trong `services/frontend/.env`, và `OPENAI_API_KEY` trong `services/fastapi/.env`.
+> **Cấu hình dịch vụ bên thứ 3 (khi làm tính năng tương ứng)**: Điền các biến `MAIL_*` (Mailtrap), `GOOGLE_*`, `FACEBOOK_*`, `STRIPE_*` trong `services/php/.env`, `VITE_STRIPE_PUBLIC_KEY` trong `services/frontend/.env`, và `CLOUD_API_KEY` (tùy chọn, Groq) trong `services/fastapi/.env`. Hướng dẫn đầy đủ cho Chatbot xem **[CHATBOT_GUIDE.md](./CHATBOT_GUIDE.md)**.
 
 ---
 
