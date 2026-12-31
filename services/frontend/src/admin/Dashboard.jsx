@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import {getDashboardSummary, getMonthlyRevenue, getMonthlyOrders, getOrderStatus} from "../api/Admin/adminDashboardApi";
 import { Link } from "react-router-dom";
 import { Download, Users, Store, Package, ReceiptText, Banknote, Building2 } from "lucide-react";
 import { PageHeader } from "./components";
@@ -7,6 +6,7 @@ import { formatVND } from "./format";
 import sellerDashboardApi from "../api/Seller/sellerDashboardApi";
 import {getAdminOrders,ADMIN_ORDER_STATUS_LABELS} from "../api/Admin/adminOrderApi";
 import "./dashboard.css";
+import {getDashboardSummary, getMonthlyRevenue, getMonthlyOrders, getOrderStatus, getFeaturedProducts} from "../api/Admin/adminDashboardApi";
 
 // Dữ liệu minh họa cho Dashboard, sẽ được thay bằng dữ liệu từ API.
 const periods = ["Tháng 12/2026", "Quý 4/2026", "Năm 2026"];
@@ -108,6 +108,8 @@ export default function Dashboard() {
     const [recentOrdersError, setRecentOrdersError] = useState(false);
     const [topProducts, setTopProducts] = useState(null);
     const [topProductsError, setTopProductsError] = useState(false);
+    const [featuredProducts, setFeaturedProducts] = useState(null);
+    const [featuredProductsError, setFeaturedProductsError] = useState(false);
     const { cards: sampleCards } = summary(index);
 
     // Lấy dữ liệu thống kê từ Backend
@@ -287,6 +289,31 @@ useEffect(() => {
         active = false;
     };
 }, []);
+// Lấy danh sách sản phẩm nổi bật
+useEffect(() => {
+    let active = true;
+
+    async function loadFeaturedProducts() {
+        try {
+            const data = await getFeaturedProducts(5);
+
+            if (active) {
+                setFeaturedProducts(data);
+            }
+        } catch (err) {
+            if (active) {
+                console.error("Lỗi tải sản phẩm nổi bật:", err);
+                setFeaturedProductsError(true);
+            }
+        }
+    }
+
+    loadFeaturedProducts();
+
+    return () => {
+        active = false;
+    };
+}, []);
     // Hiển thị số liệu thống kê
     const displayNumber = (value) => {
         if (loading) return "...";
@@ -334,7 +361,7 @@ useEffect(() => {
     return <div className="nh-dashboard">
         <PageHeader title="Dashboard tổng quan" description={error
                                             ? "Không thể tải dữ liệu thống kê"
-                                            : "BadmintonShop · Cửa hàng, hoạt động gần đây và báo cáo vẫn dùng dữ liệu minh họa"}
+                                            : "BadmintonShop · Cửa hàng và báo cáo vẫn dùng dữ liệu minh họa"}
             action={<div className="nh-actions">
                 <select aria-label="Kỳ báo cáo" value={index} onChange={e => setIndex(Number(e.target.value))}>
                     {periods.map((label,i) => <option key={label} value={i}>{label}</option>)}
@@ -513,11 +540,40 @@ useEffect(() => {
         ))
     )}
 </section>
-                <section><h2>Hoạt động mới nhất</h2>
-                    <div className="nh-row"><span>Đã giao đơn #BS5201</span><time>10 phút trước</time></div>
-                    <div className="nh-row"><span>Đã thanh toán qua Stripe</span><time>25 phút trước</time></div>
-                    <div className="nh-row"><span>Cập nhật mã BADMINTON10</span><time>1 giờ trước</time></div>
-                </section>
+                <section>
+    <h2>Sản phẩm nổi bật</h2>
+
+    {featuredProductsError ? (
+        <p>Không thể tải danh sách sản phẩm nổi bật.</p>
+    ) : featuredProducts === null ? (
+        <p>Đang tải dữ liệu...</p>
+    ) : featuredProducts.length === 0 ? (
+        <p>Chưa có sản phẩm nổi bật.</p>
+    ) : (
+        featuredProducts.map(product => (
+            <div className="nh-item" key={product.id}>
+                <img
+                    src={product.thumbnail || undefined}
+                    alt={product.name}
+                    onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                    }}
+                />
+
+                <div>
+                    <b>{product.name}</b>
+                    <p>
+                        {product.brand_name || "Chưa có thương hiệu"}
+                    </p>
+                </div>
+
+                <strong>
+                    {formatVND(product.price)}
+                </strong>
+            </div>
+        ))
+    )}
+</section>
             </div>
         </div>
     </div>;

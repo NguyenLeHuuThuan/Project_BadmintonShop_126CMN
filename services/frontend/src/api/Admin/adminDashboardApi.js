@@ -28,3 +28,11 @@ export async function getOrderStatus() {
 
     return response.data.data;
 }
+// Lấy danh sách sản phẩm nổi bật
+export async function getFeaturedProducts(limit = 5) {
+    const response = await apiClient.get("/home/featured-products", {
+        params: { limit }
+    });
+
+    return response.data.data;
+}
