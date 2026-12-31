@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { Download, Users, Store, Package, ReceiptText, Banknote, Building2 } from "lucide-react";
 import { PageHeader } from "./components";
 import { formatVND } from "./format";
+import sellerDashboardApi from "../api/Seller/sellerDashboardApi";
 import {getAdminOrders,ADMIN_ORDER_STATUS_LABELS} from "../api/Admin/adminOrderApi";
 import "./dashboard.css";
 
@@ -19,11 +20,6 @@ const orderStatusColors = {
     delivered: "green",
     cancelled: "red"
 };
-const products = [
-    ["Vợt Yonex Astrox 100ZZ", "racket_yonex_astrox100zz", 84, 3990000],
-    ["Giày Yonex Power Cushion", "shoe_yonex_powercushion", 62, 2590000],
-    ["Quả cầu lông Yonex", "shuttlecock_yonex_tube", 215, 299000],
-];
 const statuses = ["Hoàn thành", "Đang giao / Xử lý", "Đã hủy"];
 const number = value => value.toLocaleString("vi-VN");
 const total = values => values.reduce((a, b) => a + b, 0);
@@ -110,6 +106,8 @@ export default function Dashboard() {
     const [orderStatusError, setOrderStatusError] = useState(false);
     const [recentOrders, setRecentOrders] = useState(null);
     const [recentOrdersError, setRecentOrdersError] = useState(false);
+    const [topProducts, setTopProducts] = useState(null);
+    const [topProductsError, setTopProductsError] = useState(false);
     const { cards: sampleCards } = summary(index);
 
     // Lấy dữ liệu thống kê từ Backend
@@ -264,6 +262,31 @@ useEffect(() => {
         controller.abort();
     };
 }, []);
+// Lấy 3 sản phẩm bán chạy nhất
+useEffect(() => {
+    let active = true;
+
+    async function loadTopProducts() {
+        try {
+            const response = await sellerDashboardApi.getTopProducts(3);
+
+            if (active) {
+                setTopProducts(response.data);
+            }
+        } catch (err) {
+            if (active) {
+                console.error("Lỗi tải sản phẩm bán chạy:", err);
+                setTopProductsError(true);
+            }
+        }
+    }
+
+    loadTopProducts();
+
+    return () => {
+        active = false;
+    };
+}, []);
     // Hiển thị số liệu thống kê
     const displayNumber = (value) => {
         if (loading) return "...";
@@ -311,7 +334,7 @@ useEffect(() => {
     return <div className="nh-dashboard">
         <PageHeader title="Dashboard tổng quan" description={error
                                             ? "Không thể tải dữ liệu thống kê"
-                                            : "BadmintonShop · Cửa hàng, sản phẩm bán chạy, hoạt động gần đây và báo cáo vẫn dùng dữ liệu minh họa"}
+                                            : "BadmintonShop · Cửa hàng, hoạt động gần đây và báo cáo vẫn dùng dữ liệu minh họa"}
             action={<div className="nh-actions">
                 <select aria-label="Kỳ báo cáo" value={index} onChange={e => setIndex(Number(e.target.value))}>
                     {periods.map((label,i) => <option key={label} value={i}>{label}</option>)}
@@ -456,12 +479,40 @@ useEffect(() => {
                 </table></div>
             </section>
             <div className="nh-side">
-                <section><h2>Top sản phẩm bán chạy</h2>
-                    {products.map(([name, image, count, price]) => <div className="nh-item" key={name}>
-                        <img alt="" src={"/images/" + image + ".jpg"}/>
-                        <div><b>{name}</b><p>Đã bán {count}</p></div><strong>{formatVND(price)}</strong>
-                    </div>)}
-                </section>
+                <section>
+    <h2>Top sản phẩm bán chạy</h2>
+
+    {topProductsError ? (
+        <p>Không thể tải danh sách sản phẩm bán chạy.</p>
+    ) : topProducts === null ? (
+        <p>Đang tải dữ liệu...</p>
+    ) : topProducts.length === 0 ? (
+        <p>Chưa có sản phẩm bán chạy.</p>
+    ) : (
+        topProducts.map(product => (
+            <div className="nh-item" key={product.id}>
+                <img
+                    src={product.image || undefined}
+                    alt={product.name}
+                    onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                    }}
+                />
+
+                <div>
+                    <b>{product.name}</b>
+                    <p>Đã bán {number(product.sold)}</p>
+                </div>
+
+                <strong>
+                    {formatVND(
+                        product.promo_price ?? product.price
+                    )}
+                </strong>
+            </div>
+        ))
+    )}
+</section>
                 <section><h2>Hoạt động mới nhất</h2>
                     <div className="nh-row"><span>Đã giao đơn #BS5201</span><time>10 phút trước</time></div>
                     <div className="nh-row"><span>Đã thanh toán qua Stripe</span><time>25 phút trước</time></div>
