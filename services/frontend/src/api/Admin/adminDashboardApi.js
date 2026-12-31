@@ -6,3 +6,11 @@ export async function getDashboardSummary() {
 
     return response.data.data;
 }
+// Lấy thống kê doanh thu theo tháng trong năm
+export async function getMonthlyRevenue(year) {
+    const response = await apiClient.get("/admin/dashboard/monthly-revenue", {
+        params: { year }
+    });
+
+    return response.data.data;
+}

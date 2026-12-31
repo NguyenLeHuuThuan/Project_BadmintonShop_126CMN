@@ -45,4 +45,30 @@ class AdminDashboardService
             'total_revenue'   => (float) $totalRevenue,
         ];
     }
+    /**
+ * Thống kê doanh thu theo từng tháng trong năm
+ */
+public function getMonthlyRevenue(int $year): array
+{
+    $revenues = Order::query()
+        ->selectRaw('MONTH(created_at) as month, SUM(total_amount) as revenue')
+        ->whereYear('created_at', $year)
+        ->where('payment_status', 'paid')
+        ->where('order_status', '!=', 'cancelled')
+        ->groupByRaw('MONTH(created_at)')
+        ->orderBy('month')
+        ->pluck('revenue', 'month');
+
+    $monthlyRevenue = [];
+
+    // Đảm bảo luôn có đủ 12 tháng
+    for ($month = 1; $month <= 12; $month++) {
+        $monthlyRevenue[] = [
+            'month' => $month,
+            'revenue' => (float) ($revenues[$month] ?? 0),
+        ];
+    }
+
+    return $monthlyRevenue;
+}
 }

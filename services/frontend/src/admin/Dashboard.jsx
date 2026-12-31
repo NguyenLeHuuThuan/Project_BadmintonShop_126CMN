@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getDashboardSummary } from "../api/Admin/adminDashboardApi";
+import {getDashboardSummary, getMonthlyRevenue} from "../api/Admin/adminDashboardApi";
 import { Link } from "react-router-dom";
 import { Download, Users, Store, Package, ReceiptText, Banknote, Building2 } from "lucide-react";
 import { PageHeader } from "./components";
@@ -59,11 +59,17 @@ function downloadReport(index) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-function Trend({ index, bars = false }) {
-    const values = (bars ? monthlyOrders : monthlyRevenue).slice(-[6, 3, 12][index]);
+function Trend({ index, bars = false, revenueData = [] }) {
+    const values = (bars ? monthlyOrders : revenueData)
+        .slice(-[6, 3, 12][index]);
     const labels = values.map((_, i) => "T" + (13 - values.length + i));
     const step = 336 / values.length;
-    const points = values.map((v, i) => [step * (i + 0.5), 142 - 122 * v / Math.max(...values)]);
+    const maxValue = Math.max(...values) || 1;
+
+    const points = values.map((v, i) => [
+        step * (i + 0.5),
+        142 - 122 * v / maxValue
+    ]);
     const title = bars ? "Số lượng đơn hàng" : "Doanh thu theo tháng (triệu VNĐ)";
     return <section>
         <h2>{title}</h2>
@@ -88,7 +94,8 @@ export default function Dashboard() {
     const [dashboardData, setDashboardData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
-
+    const [revenueData, setRevenueData] = useState(null);
+    const [revenueError, setRevenueError] = useState(false);
     const { cards: sampleCards, percentages, orders } = summary(index);
     const [done, pending] = percentages;
 
@@ -121,7 +128,35 @@ export default function Dashboard() {
             active = false;
         };
     }, []);
+    // Lấy doanh thu theo tháng từ Backend
+useEffect(() => {
+    let active = true;
 
+    async function loadMonthlyRevenue() {
+        try {
+            const data = await getMonthlyRevenue(2026);
+
+            if (active) {
+                const revenues = data.monthly_revenue.map(
+                    item => item.revenue / 1000000
+                );
+
+                setRevenueData(revenues);
+            }
+        } catch (err) {
+            if (active) {
+                console.error("Lỗi tải doanh thu:", err);
+                setRevenueError(true);
+            }
+        }
+    }
+
+    loadMonthlyRevenue();
+
+    return () => {
+        active = false;
+    };
+}, []);
     // Hiển thị số liệu thống kê
     const displayNumber = (value) => {
         if (loading) return "...";
@@ -182,9 +217,23 @@ export default function Dashboard() {
                 <strong>{value}</strong>
                 <small className={["", "amber", "green"][i]}>{note}</small>
             </section>)}
-        </div>
-        <div className="nh-charts">
-            <Trend index={index}/><Trend index={index} bars/>
+                    </div>
+                    <div className="nh-charts">
+                        {revenueError ? (
+                <section>
+                    <h2>Doanh thu theo tháng (triệu VNĐ)</h2>
+                    <p>Không thể tải dữ liệu doanh thu.</p>
+                </section>
+            ) : revenueData === null ? (
+                <section>
+                    <h2>Doanh thu theo tháng (triệu VNĐ)</h2>
+                    <p>Đang tải dữ liệu...</p>
+                </section>
+            ) : (
+                <Trend index={index} revenueData={revenueData} />
+            )}
+
+            <Trend index={index} bars />
             <section>
                 <h2>Trạng thái đơn hàng</h2>
                 <div className="nh-ring" style={{background: `conic-gradient(#16a34a ${done}%, #2563eb 0 ${done+pending}%, #dc2626 0)`}}>

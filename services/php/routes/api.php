@@ -50,6 +50,8 @@ Route::middleware(['auth:sanctum', 'role:admin'])
     ->group(function () {
         // Thống kê tổng quan Dashboard
         Route::get('/dashboard/summary', [AdminDashboardController::class, 'summary']);
+        // Thống kê doanh thu theo tháng
+        Route::get('/dashboard/monthly-revenue', [AdminDashboardController::class, 'monthlyRevenue']);
         // Sản phẩm: xem/tìm kiếm/lọc & ẩn/hiện
         Route::get('/products', [AdminProductController::class, 'index']);
         Route::patch('/products/{product}/visibility', [AdminProductController::class, 'updateVisibility']);

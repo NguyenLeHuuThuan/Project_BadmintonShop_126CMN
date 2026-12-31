@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\Admin\AdminDashboardService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class AdminDashboardController extends Controller
 {
@@ -23,4 +24,24 @@ class AdminDashboardController extends Controller
             'Lấy thống kê tổng quan thành công'
         )->header('Cache-Control', 'no-store');
     }
+    /**
+ * Lấy thống kê doanh thu theo tháng
+ */
+public function monthlyRevenue(Request $request): JsonResponse
+{
+    $validated = $request->validate([
+        'year' => ['sometimes', 'integer', 'min:2000', 'max:2100'],
+    ]);
+
+    $year = (int) ($validated['year'] ?? now()->year);
+
+    return $this->success(
+        [
+            'year' => $year,
+            'monthly_revenue' => $this->dashboardService
+                ->getMonthlyRevenue($year),
+        ],
+        'Lấy thống kê doanh thu theo tháng thành công'
+    )->header('Cache-Control', 'no-store');
+}
 }
