@@ -11,7 +11,10 @@ export default function CustomerLayout({ children, account, cartQuantity }) {
                 {children}
             </main>
             <Footer />
-            <ChatbotWidget account={account} />
+            <ChatbotWidget
+                key={account !== undefined ? (account?.id ?? "guest") : "self"}
+                account={account}
+            />
         </div>
     );
 }

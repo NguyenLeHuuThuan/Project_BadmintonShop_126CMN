@@ -8,7 +8,7 @@ use Illuminate\Validation\Validator;
 class SendChatMessageRequest extends FormRequest
 {
     private const ALLOWED_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
-    private const MAX_IMAGE_BYTES = 3_670_016; // 3.5MB
+    private const MAX_IMAGE_BYTES = 2_621_440; // 2.5MB
 
     public function authorize(): bool
     {
@@ -22,11 +22,12 @@ class SendChatMessageRequest extends FormRequest
         $imageBase64 = $this->input('image_base64');
         $imageMimeType = $this->input('image_mime_type');
 
+        $cleanMessage = is_string($message) ? trim(str_replace("\0", '', $message)) : '';
+        $cleanToken = is_string($sessionToken) ? trim(str_replace("\0", '', $sessionToken)) : '';
+
         $this->merge([
-            'message' => is_string($message) ? trim($message) : '',
-            'session_token' => is_string($sessionToken) && trim($sessionToken) !== ''
-                ? trim($sessionToken)
-                : null,
+            'message' => $cleanMessage,
+            'session_token' => $cleanToken !== '' ? $cleanToken : null,
             'image_base64' => is_string($imageBase64) && trim($imageBase64) !== ''
                 ? trim($imageBase64)
                 : null,
@@ -40,9 +41,9 @@ class SendChatMessageRequest extends FormRequest
     {
         return [
             'message' => ['nullable', 'string', 'max:2000'],
-            'session_token' => ['nullable', 'string', 'max:100'],
+            'session_token' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9\-_]+$/'],
             'mode' => ['nullable', 'in:auto,local,cloud'],
-            'image_base64' => ['nullable', 'string', 'max:5200000'],
+            'image_base64' => ['nullable', 'string', 'max:3800000'],
             'image_mime_type' => ['nullable', 'in:image/jpeg,image/png,image/webp'],
         ];
     }
@@ -89,7 +90,14 @@ class SendChatMessageRequest extends FormRequest
             }
 
             if (strlen($decoded) > self::MAX_IMAGE_BYTES) {
-                $validator->errors()->add('image_base64', 'Dung lượng ảnh vượt quá giới hạn 3.5MB. Vui lòng chọn ảnh nhẹ hơn.');
+                $validator->errors()->add('image_base64', 'Dung lượng ảnh vượt quá giới hạn 2.5MB. Vui lòng chọn ảnh nhẹ hơn.');
+
+                return;
+            }
+
+            $headerSample = ltrim(substr($decoded, 0, 64));
+            if (preg_match('/^(?:<svg|<!doctype|<html|<script|<\?xml|<\?php)/i', $headerSample) === 1) {
+                $validator->errors()->add('image_base64', 'Nội dung tệp ảnh không an toàn hoặc không hợp lệ.');
             }
         });
     }
@@ -98,8 +106,9 @@ class SendChatMessageRequest extends FormRequest
     {
         return [
             'message.max' => 'Câu hỏi không được vượt quá 2000 ký tự.',
+            'session_token.regex' => 'Mã phiên trò chuyện không hợp lệ.',
             'mode.in' => 'Chế độ xử lý không hợp lệ (chỉ nhận auto, local hoặc cloud).',
-            'image_base64.max' => 'Dung lượng ảnh vượt quá giới hạn 3.5MB. Vui lòng chọn ảnh nhẹ hơn.',
+            'image_base64.max' => 'Dung lượng ảnh vượt quá giới hạn 2.5MB. Vui lòng chọn ảnh nhẹ hơn.',
             'image_mime_type.in' => 'Định dạng ảnh không hợp lệ. Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP.',
         ];
     }
