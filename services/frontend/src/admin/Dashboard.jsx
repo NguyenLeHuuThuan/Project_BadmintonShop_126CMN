@@ -4,18 +4,21 @@ import { Link } from "react-router-dom";
 import { Download, Users, Store, Package, ReceiptText, Banknote, Building2 } from "lucide-react";
 import { PageHeader } from "./components";
 import { formatVND } from "./format";
+import {getAdminOrders,ADMIN_ORDER_STATUS_LABELS} from "../api/Admin/adminOrderApi";
 import "./dashboard.css";
 
 // Dữ liệu minh họa cho Dashboard, sẽ được thay bằng dữ liệu từ API.
 const periods = ["Tháng 12/2026", "Quý 4/2026", "Năm 2026"];
 const monthlyRevenue = [360, 480, 610, 655, 740, 820, 910, 1130, 1040, 1400, 1610, 1842.5];
 const monthlyOrders = [103, 130, 178, 197, 208, 224, 251, 310, 280, 386, 445, 520];
-const recent = [
-    ["BS5201", "Nguyễn Văn Minh", 3990000, "Hoàn thành", "green"],
-    ["BS5200", "Trần Thị Lan", 2590000, "Đang giao hàng", "blue"],
-    ["BS5199", "Lê Hoàng Phúc", 1890000, "Chờ xác nhận", "amber"],
-    ["BS5198", "Phạm Minh Tuấn", 490000, "Đã hủy", "red"],
-];
+// Màu hiển thị trạng thái đơn hàng
+const orderStatusColors = {
+    pending: "amber",
+    confirmed: "blue",
+    shipping: "blue",
+    delivered: "green",
+    cancelled: "red"
+};
 const products = [
     ["Vợt Yonex Astrox 100ZZ", "racket_yonex_astrox100zz", 84, 3990000],
     ["Giày Yonex Power Cushion", "shoe_yonex_powercushion", 62, 2590000],
@@ -105,6 +108,8 @@ export default function Dashboard() {
     const [ordersError, setOrdersError] = useState(false);
     const [orderStatusData, setOrderStatusData] = useState(null);
     const [orderStatusError, setOrderStatusError] = useState(false);
+    const [recentOrders, setRecentOrders] = useState(null);
+    const [recentOrdersError, setRecentOrdersError] = useState(false);
     const { cards: sampleCards } = summary(index);
 
     // Lấy dữ liệu thống kê từ Backend
@@ -230,6 +235,35 @@ const percentages = [
 ];
 
 const [done, pending] = percentages;
+// Lấy 4 đơn hàng gần đây nhất
+useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadRecentOrders() {
+        try {
+            const response = await getAdminOrders({
+                per_page: 4,
+                sort_by: "created_at",
+                sort_dir: "desc"
+            }, controller.signal);
+
+            if (!controller.signal.aborted) {
+                setRecentOrders(response.data.orders);
+            }
+        } catch (err) {
+            if (!controller.signal.aborted) {
+                console.error("Lỗi tải đơn hàng gần đây:", err);
+                setRecentOrdersError(true);
+            }
+        }
+    }
+
+    loadRecentOrders();
+
+    return () => {
+        controller.abort();
+    };
+}, []);
     // Hiển thị số liệu thống kê
     const displayNumber = (value) => {
         if (loading) return "...";
@@ -277,7 +311,7 @@ const [done, pending] = percentages;
     return <div className="nh-dashboard">
         <PageHeader title="Dashboard tổng quan" description={error
                                             ? "Không thể tải dữ liệu thống kê"
-                                            : "BadmintonShop · Cửa hàng, danh sách bên dưới và báo cáo vẫn dùng dữ liệu minh họa"}
+                                            : "BadmintonShop · Cửa hàng, sản phẩm bán chạy, hoạt động gần đây và báo cáo vẫn dùng dữ liệu minh họa"}
             action={<div className="nh-actions">
                 <select aria-label="Kỳ báo cáo" value={index} onChange={e => setIndex(Number(e.target.value))}>
                     {periods.map((label,i) => <option key={label} value={i}>{label}</option>)}
@@ -373,9 +407,52 @@ const [done, pending] = percentages;
                 <div className="nh-row"><h2>Đơn hàng gần đây</h2><Link to="/admin/orders">Xem tất cả</Link></div>
                 <div className="nh-scroll"><table>
                     <thead><tr>{["Mã đơn","Khách hàng","Tổng tiền","Trạng thái"].map(h => <th key={h}>{h}</th>)}</tr></thead>
-                    <tbody>{recent.map(([id, customer, price, status, tone]) => <tr key={id}>
-                        <td>#{id}</td><td>{customer}</td><td>{formatVND(price)}</td><td><small className={tone}>{status}</small></td>
-                    </tr>)}</tbody>
+                    <tbody>
+    {recentOrdersError ? (
+        <tr>
+            <td colSpan={4} className="empty">
+                Không thể tải danh sách đơn hàng.
+            </td>
+        </tr>
+    ) : recentOrders === null ? (
+        <tr>
+            <td colSpan={4} className="empty">
+                Đang tải dữ liệu...
+            </td>
+        </tr>
+    ) : recentOrders.length === 0 ? (
+        <tr>
+            <td colSpan={4} className="empty">
+                Chưa có đơn hàng.
+            </td>
+        </tr>
+    ) : (
+        recentOrders.map(order => (
+            <tr key={order.id}>
+                <td>#{order.order_code}</td>
+
+                <td>
+                    {order.customer?.name
+                        || order.shipping?.name
+                        || "Khách hàng"}
+                </td>
+
+                <td>
+                    {formatVND(order.total_amount)}
+                </td>
+
+                <td>
+                    <small
+                        className={orderStatusColors[order.order_status]}
+                    >
+                        {ADMIN_ORDER_STATUS_LABELS[order.order_status]
+                            || order.order_status}
+                    </small>
+                </td>
+            </tr>
+        ))
+    )}
+</tbody>
                 </table></div>
             </section>
             <div className="nh-side">
