@@ -95,4 +95,53 @@ public function getMonthlyOrders(int $year): array
 
     return $monthlyOrders;
 }
+/**
+ * Thống kê trạng thái đơn hàng
+ */
+public function getOrderStatus(): array
+{
+    $statuses = Order::query()
+        ->selectRaw('order_status, COUNT(*) as total')
+        ->groupBy('order_status')
+        ->pluck('total', 'order_status');
+
+    // Đơn hàng đã hoàn thành
+    $completed = (int) ($statuses['delivered'] ?? 0);
+
+    // Đơn hàng đang chờ, đã xác nhận hoặc đang giao
+    $processing = (int) ($statuses['pending'] ?? 0)
+        + (int) ($statuses['confirmed'] ?? 0)
+        + (int) ($statuses['shipping'] ?? 0);
+
+    // Đơn hàng đã hủy
+    $cancelled = (int) ($statuses['cancelled'] ?? 0);
+
+    // Tổng số đơn hàng
+    $total = $completed + $processing + $cancelled;
+
+    return [
+        'total_orders' => $total,
+
+        'completed' => [
+            'count' => $completed,
+            'percentage' => $total > 0
+                ? round($completed / $total * 100, 2)
+                : 0,
+        ],
+
+        'processing' => [
+            'count' => $processing,
+            'percentage' => $total > 0
+                ? round($processing / $total * 100, 2)
+                : 0,
+        ],
+
+        'cancelled' => [
+            'count' => $cancelled,
+            'percentage' => $total > 0
+                ? round($cancelled / $total * 100, 2)
+                : 0,
+        ],
+    ];
+}
 }

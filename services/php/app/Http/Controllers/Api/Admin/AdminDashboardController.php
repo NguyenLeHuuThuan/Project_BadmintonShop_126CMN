@@ -64,4 +64,14 @@ public function monthlyOrders(Request $request): JsonResponse
         'Lấy thống kê số lượng đơn hàng theo tháng thành công'
     )->header('Cache-Control', 'no-store');
 }
+/**
+ * Lấy thống kê trạng thái đơn hàng
+ */
+public function orderStatus(): JsonResponse
+{
+    return $this->success(
+        $this->dashboardService->getOrderStatus(),
+        'Lấy thống kê trạng thái đơn hàng thành công'
+    )->header('Cache-Control', 'no-store');
+}
 }

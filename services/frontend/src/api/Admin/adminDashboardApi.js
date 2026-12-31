@@ -22,3 +22,9 @@ export async function getMonthlyOrders(year) {
 
     return response.data.data;
 }
+// Lấy thống kê trạng thái đơn hàng
+export async function getOrderStatus() {
+    const response = await apiClient.get("/admin/dashboard/order-status");
+
+    return response.data.data;
+}

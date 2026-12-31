@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import {getDashboardSummary, getMonthlyRevenue, getMonthlyOrders} from "../api/Admin/adminDashboardApi";
+import {getDashboardSummary, getMonthlyRevenue, getMonthlyOrders, getOrderStatus} from "../api/Admin/adminDashboardApi";
 import { Link } from "react-router-dom";
 import { Download, Users, Store, Package, ReceiptText, Banknote, Building2 } from "lucide-react";
 import { PageHeader } from "./components";
@@ -103,8 +103,9 @@ export default function Dashboard() {
     const [revenueError, setRevenueError] = useState(false);
     const [ordersData, setOrdersData] = useState(null);
     const [ordersError, setOrdersError] = useState(false);
-    const { cards: sampleCards, percentages, orders } = summary(index);
-    const [done, pending] = percentages;
+    const [orderStatusData, setOrderStatusData] = useState(null);
+    const [orderStatusError, setOrderStatusError] = useState(false);
+    const { cards: sampleCards } = summary(index);
 
     // Lấy dữ liệu thống kê từ Backend
     useEffect(() => {
@@ -193,6 +194,42 @@ export default function Dashboard() {
             active = false;
         };
     }, []);
+    // Lấy thống kê trạng thái đơn hàng từ Backend
+useEffect(() => {
+    let active = true;
+
+    async function loadOrderStatus() {
+        try {
+            const data = await getOrderStatus();
+
+            if (active) {
+                setOrderStatusData(data);
+            }
+        } catch (err) {
+            if (active) {
+                console.error("Lỗi tải trạng thái đơn hàng:", err);
+                setOrderStatusError(true);
+            }
+        }
+    }
+
+    loadOrderStatus();
+
+    return () => {
+        active = false;
+    };
+}, []);
+
+// Dữ liệu biểu đồ trạng thái đơn hàng
+const orders = orderStatusData?.total_orders ?? 0;
+
+const percentages = [
+    orderStatusData?.completed?.percentage ?? 0,
+    orderStatusData?.processing?.percentage ?? 0,
+    orderStatusData?.cancelled?.percentage ?? 0
+];
+
+const [done, pending] = percentages;
     // Hiển thị số liệu thống kê
     const displayNumber = (value) => {
         if (loading) return "...";
@@ -240,7 +277,7 @@ export default function Dashboard() {
     return <div className="nh-dashboard">
         <PageHeader title="Dashboard tổng quan" description={error
                                             ? "Không thể tải dữ liệu thống kê"
-                                            : "BadmintonShop · Cửa hàng, biểu đồ và báo cáo vẫn dùng dữ liệu minh họa"}
+                                            : "BadmintonShop · Cửa hàng, danh sách bên dưới và báo cáo vẫn dùng dữ liệu minh họa"}
             action={<div className="nh-actions">
                 <select aria-label="Kỳ báo cáo" value={index} onChange={e => setIndex(Number(e.target.value))}>
                     {periods.map((label,i) => <option key={label} value={i}>{label}</option>)}
@@ -287,14 +324,49 @@ export default function Dashboard() {
                 />
             )}
             <section>
-                <h2>Trạng thái đơn hàng</h2>
-                <div className="nh-ring" style={{background: `conic-gradient(#16a34a ${done}%, #2563eb 0 ${done+pending}%, #dc2626 0)`}}>
-                    <b>{number(orders)}</b>
+    <h2>Trạng thái đơn hàng</h2>
+
+    {orderStatusError ? (
+        <p>Không thể tải trạng thái đơn hàng.</p>
+    ) : orderStatusData === null ? (
+        <p>Đang tải dữ liệu...</p>
+    ) : (
+        <>
+            <div
+                className="nh-ring"
+                style={{
+                    background: orders > 0
+                        ? `conic-gradient(
+                            #16a34a 0% ${done}%,
+                            #2563eb ${done}% ${done + pending}%,
+                            #dc2626 ${done + pending}% 100%
+                        )`
+                        : "#e5e7eb"
+                }}
+            >
+                <b>{number(orders)}</b>
+            </div>
+
+            {statuses.map((s, i) => (
+                <div className="nh-key" key={s}>
+                    <i
+                        style={{
+                            background: [
+                                "#16a34a",
+                                "#2563eb",
+                                "#dc2626"
+                            ][i]
+                        }}
+                    />
+
+                    {s}
+
+                    <b>{number(percentages[i])}%</b>
                 </div>
-                {statuses.map((s,i) => <div className="nh-key" key={s}>
-                    <i style={{background:["#16a34a","#2563eb","#dc2626"][i]}}/>{s}<b>{percentages[i]}%</b>
-                </div>)}
-            </section>
+            ))}
+        </>
+    )}
+</section>
         </div>
         <div className="nh-bottom">
             <section>
