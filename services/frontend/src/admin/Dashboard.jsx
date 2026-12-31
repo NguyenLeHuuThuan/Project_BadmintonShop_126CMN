@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getDashboardSummary } from "../api/Admin/adminDashboardApi";
 import { Link } from "react-router-dom";
 import { Download, Users, Store, Package, ReceiptText, Banknote, Building2 } from "lucide-react";
 import { PageHeader } from "./components";
@@ -84,10 +85,82 @@ function Trend({ index, bars = false }) {
 
 export default function Dashboard() {
     const [index, setIndex] = useState(0);
-    const { cards, percentages, orders } = summary(index);
+    const [dashboardData, setDashboardData] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(false);
+
+    const { cards: sampleCards, percentages, orders } = summary(index);
     const [done, pending] = percentages;
+
+    // Lấy dữ liệu thống kê từ Backend
+    useEffect(() => {
+        let active = true;
+
+        async function loadDashboard() {
+            try {
+                const data = await getDashboardSummary();
+
+                if (active) {
+                    setDashboardData(data);
+                }
+            } catch (err) {
+                if (active) {
+                    console.error("Lỗi tải Dashboard:", err);
+                    setError(true);
+                }
+            } finally {
+                if (active) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        loadDashboard();
+
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    // Hiển thị số liệu thống kê
+    const displayNumber = (value) => {
+        if (loading) return "...";
+        if (error || value == null) return "—";
+        return number(value);
+    };
+
+    const cards = [
+        [
+            "Khách hàng",
+            displayNumber(dashboardData?.total_customers),
+            "Tài khoản hiện có",
+            Users
+        ],
+        [
+            "Người bán",
+            displayNumber(dashboardData?.total_sellers),
+            "Tài khoản hiện có",
+            Store
+        ],
+        sampleCards[2],
+        [
+            "Sản phẩm",
+            displayNumber(dashboardData?.total_products),
+            "Tổng sản phẩm",
+            Package
+        ],
+        [
+            "Đơn hàng",
+            displayNumber(dashboardData?.total_orders),
+            "Tất cả đơn hàng",
+            ReceiptText
+        ],
+        sampleCards[5],
+    ];
     return <div className="nh-dashboard">
-        <PageHeader title="Dashboard tổng quan" description="BadmintonShop · Dữ liệu minh họa"
+        <PageHeader title="Dashboard tổng quan" description={error
+                                            ? "Không thể tải dữ liệu thống kê"
+                                            : "BadmintonShop · Cửa hàng, doanh thu, biểu đồ và báo cáo vẫn dùng dữ liệu minh họa"}
             action={<div className="nh-actions">
                 <select aria-label="Kỳ báo cáo" value={index} onChange={e => setIndex(Number(e.target.value))}>
                     {periods.map((label,i) => <option key={label} value={i}>{label}</option>)}

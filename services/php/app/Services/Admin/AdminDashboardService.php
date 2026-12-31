@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Services\Admin;
+
+use App\Models\User;
+use App\Models\Product;
+use App\Models\Order;
+use App\Enums\UserRole;
+
+class AdminDashboardService
+{
+    /**
+     * Thống kê tổng quan hệ thống
+     */
+    public function getSummary(): array
+    {
+        // Tổng số khách hàng
+        $totalCustomers = User::where(
+            'role',
+            UserRole::CUSTOMER->value
+        )->count();
+
+        // Tổng số người bán
+        $totalSellers = User::where(
+            'role',
+            UserRole::SELLER->value
+        )->count();
+
+        // Tổng số sản phẩm
+        $totalProducts = Product::count();
+
+        // Tổng số đơn hàng
+        $totalOrders = Order::count();
+
+        return [
+            'total_customers' => $totalCustomers,
+            'total_sellers'   => $totalSellers,
+            'total_products'  => $totalProducts,
+            'total_orders'    => $totalOrders,
+        ];
+    }
+}

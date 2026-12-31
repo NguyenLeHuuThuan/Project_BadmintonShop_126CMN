@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\Admin\SellerRegistrationController;
 use App\Http\Controllers\Api\Admin\StoreController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\Admin\AdminDashboardController;
 
 // Health check API
 Route::get('/health', function () {
@@ -47,6 +48,8 @@ require __DIR__ . '/SellerApi.php';
 Route::middleware(['auth:sanctum', 'role:admin'])
     ->prefix('admin')
     ->group(function () {
+        // Thống kê tổng quan Dashboard
+        Route::get('/dashboard/summary', [AdminDashboardController::class, 'summary']);
         // Sản phẩm: xem/tìm kiếm/lọc & ẩn/hiện
         Route::get('/products', [AdminProductController::class, 'index']);
         Route::patch('/products/{product}/visibility', [AdminProductController::class, 'updateVisibility']);
