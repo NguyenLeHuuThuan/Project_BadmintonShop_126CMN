@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import {getDashboardSummary, getMonthlyRevenue} from "../api/Admin/adminDashboardApi";
+import {getDashboardSummary, getMonthlyRevenue, getMonthlyOrders} from "../api/Admin/adminDashboardApi";
 import { Link } from "react-router-dom";
 import { Download, Users, Store, Package, ReceiptText, Banknote, Building2 } from "lucide-react";
 import { PageHeader } from "./components";
@@ -59,8 +59,13 @@ function downloadReport(index) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-function Trend({ index, bars = false, revenueData = [] }) {
-    const values = (bars ? monthlyOrders : revenueData)
+function Trend({
+    index,
+    bars = false,
+    revenueData = [],
+    ordersData = []
+}) {
+    const values = (bars ? ordersData : revenueData)
         .slice(-[6, 3, 12][index]);
     const labels = values.map((_, i) => "T" + (13 - values.length + i));
     const step = 336 / values.length;
@@ -96,6 +101,8 @@ export default function Dashboard() {
     const [error, setError] = useState(false);
     const [revenueData, setRevenueData] = useState(null);
     const [revenueError, setRevenueError] = useState(false);
+    const [ordersData, setOrdersData] = useState(null);
+    const [ordersError, setOrdersError] = useState(false);
     const { cards: sampleCards, percentages, orders } = summary(index);
     const [done, pending] = percentages;
 
@@ -129,34 +136,63 @@ export default function Dashboard() {
         };
     }, []);
     // Lấy doanh thu theo tháng từ Backend
-useEffect(() => {
-    let active = true;
+    useEffect(() => {
+        let active = true;
 
-    async function loadMonthlyRevenue() {
-        try {
-            const data = await getMonthlyRevenue(2026);
+        async function loadMonthlyRevenue() {
+            try {
+                const data = await getMonthlyRevenue(2026);
 
-            if (active) {
-                const revenues = data.monthly_revenue.map(
-                    item => item.revenue / 1000000
-                );
+                if (active) {
+                    const revenues = data.monthly_revenue.map(
+                        item => item.revenue / 1000000
+                    );
 
-                setRevenueData(revenues);
-            }
-        } catch (err) {
-            if (active) {
-                console.error("Lỗi tải doanh thu:", err);
-                setRevenueError(true);
+                    setRevenueData(revenues);
+                }
+            } catch (err) {
+                if (active) {
+                    console.error("Lỗi tải doanh thu:", err);
+                    setRevenueError(true);
+                }
             }
         }
-    }
 
-    loadMonthlyRevenue();
+        loadMonthlyRevenue();
 
-    return () => {
-        active = false;
-    };
-}, []);
+        return () => {
+            active = false;
+        };
+    }, []);
+    // Lấy số lượng đơn hàng theo tháng từ Backend
+    useEffect(() => {
+        let active = true;
+
+        async function loadMonthlyOrders() {
+            try {
+                const data = await getMonthlyOrders(2026);
+
+                if (active) {
+                    const orders = data.monthly_orders.map(
+                        item => item.total_orders
+                    );
+
+                    setOrdersData(orders);
+                }
+            } catch (err) {
+                if (active) {
+                    console.error("Lỗi tải số lượng đơn hàng:", err);
+                    setOrdersError(true);
+                }
+            }
+        }
+
+        loadMonthlyOrders();
+
+        return () => {
+            active = false;
+        };
+    }, []);
     // Hiển thị số liệu thống kê
     const displayNumber = (value) => {
         if (loading) return "...";
@@ -233,7 +269,23 @@ useEffect(() => {
                 <Trend index={index} revenueData={revenueData} />
             )}
 
-            <Trend index={index} bars />
+                        {ordersError ? (
+                <section>
+                    <h2>Số lượng đơn hàng</h2>
+                    <p>Không thể tải dữ liệu đơn hàng.</p>
+                </section>
+            ) : ordersData === null ? (
+                <section>
+                    <h2>Số lượng đơn hàng</h2>
+                    <p>Đang tải dữ liệu...</p>
+                </section>
+            ) : (
+                <Trend
+                    index={index}
+                    bars
+                    ordersData={ordersData}
+                />
+            )}
             <section>
                 <h2>Trạng thái đơn hàng</h2>
                 <div className="nh-ring" style={{background: `conic-gradient(#16a34a ${done}%, #2563eb 0 ${done+pending}%, #dc2626 0)`}}>

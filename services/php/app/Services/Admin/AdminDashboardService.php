@@ -71,4 +71,28 @@ public function getMonthlyRevenue(int $year): array
 
     return $monthlyRevenue;
 }
+/**
+ * Thống kê số lượng đơn hàng theo từng tháng trong năm
+ */
+public function getMonthlyOrders(int $year): array
+{
+    $orders = Order::query()
+        ->selectRaw('MONTH(created_at) as month, COUNT(*) as total_orders')
+        ->whereYear('created_at', $year)
+        ->groupByRaw('MONTH(created_at)')
+        ->orderBy('month')
+        ->pluck('total_orders', 'month');
+
+    $monthlyOrders = [];
+
+    // Đảm bảo luôn có đủ 12 tháng
+    for ($month = 1; $month <= 12; $month++) {
+        $monthlyOrders[] = [
+            'month' => $month,
+            'total_orders' => (int) ($orders[$month] ?? 0),
+        ];
+    }
+
+    return $monthlyOrders;
+}
 }

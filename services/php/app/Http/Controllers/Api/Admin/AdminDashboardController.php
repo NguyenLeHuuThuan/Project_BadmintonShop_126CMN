@@ -44,4 +44,24 @@ public function monthlyRevenue(Request $request): JsonResponse
         'Lấy thống kê doanh thu theo tháng thành công'
     )->header('Cache-Control', 'no-store');
 }
+/**
+ * Lấy thống kê số lượng đơn hàng theo tháng
+ */
+public function monthlyOrders(Request $request): JsonResponse
+{
+    $validated = $request->validate([
+        'year' => ['sometimes', 'integer', 'min:2000', 'max:2100'],
+    ]);
+
+    $year = (int) ($validated['year'] ?? now()->year);
+
+    return $this->success(
+        [
+            'year' => $year,
+            'monthly_orders' => $this->dashboardService
+                ->getMonthlyOrders($year),
+        ],
+        'Lấy thống kê số lượng đơn hàng theo tháng thành công'
+    )->header('Cache-Control', 'no-store');
+}
 }

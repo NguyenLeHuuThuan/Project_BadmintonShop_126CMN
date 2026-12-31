@@ -14,3 +14,11 @@ export async function getMonthlyRevenue(year) {
 
     return response.data.data;
 }
+// Lấy thống kê số lượng đơn hàng theo tháng trong năm
+export async function getMonthlyOrders(year) {
+    const response = await apiClient.get("/admin/dashboard/monthly-orders", {
+        params: { year }
+    });
+
+    return response.data.data;
+}

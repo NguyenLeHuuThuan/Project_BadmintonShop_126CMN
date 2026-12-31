@@ -52,6 +52,8 @@ Route::middleware(['auth:sanctum', 'role:admin'])
         Route::get('/dashboard/summary', [AdminDashboardController::class, 'summary']);
         // Thống kê doanh thu theo tháng
         Route::get('/dashboard/monthly-revenue', [AdminDashboardController::class, 'monthlyRevenue']);
+        // Thống kê số lượng đơn hàng theo tháng
+        Route::get('/dashboard/monthly-orders', [AdminDashboardController::class, 'monthlyOrders']);
         // Sản phẩm: xem/tìm kiếm/lọc & ẩn/hiện
         Route::get('/products', [AdminProductController::class, 'index']);
         Route::patch('/products/{product}/visibility', [AdminProductController::class, 'updateVisibility']);
