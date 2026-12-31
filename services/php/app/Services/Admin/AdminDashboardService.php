@@ -31,12 +31,18 @@ class AdminDashboardService
 
         // Tổng số đơn hàng
         $totalOrders = Order::count();
+        // Tổng doanh thu từ các đơn hàng đã thanh toán và chưa bị hủy
+        $totalRevenue = Order::query()
+            ->where('payment_status', 'paid')
+            ->where('order_status', '!=', 'cancelled')
+            ->sum('total_amount');
 
         return [
             'total_customers' => $totalCustomers,
             'total_sellers'   => $totalSellers,
             'total_products'  => $totalProducts,
             'total_orders'    => $totalOrders,
+            'total_revenue'   => (float) $totalRevenue,
         ];
     }
 }

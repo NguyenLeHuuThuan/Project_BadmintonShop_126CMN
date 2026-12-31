@@ -155,12 +155,21 @@ export default function Dashboard() {
             "Tất cả đơn hàng",
             ReceiptText
         ],
-        sampleCards[5],
+        [
+    "Tổng doanh thu",
+    loading
+        ? "..."
+        : error || dashboardData?.total_revenue == null
+            ? "—"
+            : formatVND(dashboardData.total_revenue),
+    "Doanh thu toàn thời gian",
+    Banknote
+],
     ];
     return <div className="nh-dashboard">
         <PageHeader title="Dashboard tổng quan" description={error
                                             ? "Không thể tải dữ liệu thống kê"
-                                            : "BadmintonShop · Cửa hàng, doanh thu, biểu đồ và báo cáo vẫn dùng dữ liệu minh họa"}
+                                            : "BadmintonShop · Cửa hàng, biểu đồ và báo cáo vẫn dùng dữ liệu minh họa"}
             action={<div className="nh-actions">
                 <select aria-label="Kỳ báo cáo" value={index} onChange={e => setIndex(Number(e.target.value))}>
                     {periods.map((label,i) => <option key={label} value={i}>{label}</option>)}
