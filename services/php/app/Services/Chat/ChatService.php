@@ -14,16 +14,31 @@ use Illuminate\Support\Str;
 
 class ChatService
 {
+    private const HISTORY_LIMIT = 6;
+    private const MAX_HISTORY_MESSAGE_CHARS = 800;
+    private const MAX_MESSAGE_CHARS = 2000;
+
     public function __construct(
         private readonly ChatProductCatalogService $catalogService,
     ) {}
 
-    public function checkHealth(): array
+    public function buildChatUid(User $user): string
+    {
+        $salt = trim((string) config('services.chatbot.id_salt', ''));
+        if ($salt === '') {
+            $salt = 'chatbot-uid:'.(string) config('app.key', '');
+        }
+
+        return 'usr_'.substr(hash_hmac('sha256', (string) $user->id, $salt), 0, 24);
+    }
+
+    public function checkHealth(?User $user = null): array
     {
         $baseUrl = $this->fastApiBaseUrl();
 
         try {
             $response = Http::acceptJson()
+                ->withHeaders($this->fastApiHeaders($user))
                 ->timeout(5)
                 ->get("{$baseUrl}/health");
 
@@ -102,7 +117,7 @@ class ChatService
      */
     public function sendMessage(User $user, array $validated): array
     {
-        $message = trim((string) ($validated['message'] ?? ''));
+        $message = Str::substr(trim((string) ($validated['message'] ?? '')), 0, self::MAX_MESSAGE_CHARS);
         $sessionToken = $validated['session_token'] ?? null;
         $mode = $validated['mode'] ?? 'auto';
         $imageInfo = $this->normalizeImagePayload(
@@ -119,13 +134,13 @@ class ChatService
             $history = $existingSession->messages()
                 ->whereIn('sender', ['user', 'assistant'])
                 ->orderByDesc('id')
-                ->limit(6)
+                ->limit(self::HISTORY_LIMIT)
                 ->get(['sender', 'message'])
                 ->reverse()
                 ->values()
                 ->map(fn (ChatMessage $m) => [
                     'role' => $m->sender,
-                    'content' => $m->message,
+                    'content' => Str::substr((string) $m->message, 0, self::MAX_HISTORY_MESSAGE_CHARS),
                 ])
                 ->all();
         }
@@ -167,6 +182,7 @@ class ChatService
 
         try {
             $response = Http::acceptJson()
+                ->withHeaders($this->fastApiHeaders($user))
                 ->timeout($timeout)
                 ->post("{$baseUrl}/api/chat", $payload);
         } catch (ConnectionException $e) {
@@ -187,16 +203,41 @@ class ChatService
         }
 
         if (! $response->successful()) {
+            if (in_array($response->status(), [401, 403], true)) {
+                throw new ChatServiceUnavailableException(
+                    'Dịch vụ AI tạm từ chối kết nối nội bộ. Vui lòng kiểm tra cấu hình CHATBOT_INTERNAL_SECRET.'
+                );
+            }
+
+            $reply = $response->json('reply');
             $detail = $response->json('detail');
-            $friendlyMessage = is_string($detail) && $detail !== ''
-                ? $detail
-                : 'Dịch vụ AI tạm thời không thể phản hồi. Vui lòng thử lại sau.';
+            $friendlyMessage = is_string($reply) && trim($reply) !== ''
+                ? trim($reply)
+                : (is_string($detail) && trim($detail) !== ''
+                    ? trim($detail)
+                    : 'Dịch vụ AI tạm thời không thể phản hồi. Vui lòng thử lại sau.');
 
             throw new ChatServiceUnavailableException($friendlyMessage);
         }
 
         $aiData = $response->json();
-        $answer = is_array($aiData) ? ($aiData['answer'] ?? null) : null;
+        if (is_array($aiData) && array_key_exists('ok', $aiData) && $aiData['ok'] === false) {
+            $errorReply = $aiData['reply'] ?? null;
+            $friendlyMessage = is_string($errorReply) && trim($errorReply) !== ''
+                ? trim($errorReply)
+                : 'Dịch vụ AI tạm thời không thể phản hồi. Vui lòng thử lại sau.';
+
+            throw new ChatServiceUnavailableException($friendlyMessage);
+        }
+
+        $answer = null;
+        if (is_array($aiData)) {
+            $candidate = $aiData['reply'] ?? null;
+            if (! is_string($candidate) || trim($candidate) === '') {
+                $candidate = $aiData['answer'] ?? null;
+            }
+            $answer = $candidate;
+        }
 
         if (! is_string($answer) || trim($answer) === '') {
             throw new ChatServiceUnavailableException(
@@ -325,6 +366,23 @@ class ChatService
         $body = preg_replace('/\s+/', '', $trimmed) ?? '';
 
         return ['data_url' => "data:{$mime};base64,{$body}", 'mime' => $mime];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function fastApiHeaders(?User $user = null): array
+    {
+        $headers = [];
+        $secret = trim((string) config('services.chatbot.internal_secret', ''));
+        if ($secret !== '') {
+            $headers['X-Internal-Secret'] = $secret;
+        }
+        if ($user !== null) {
+            $headers['X-Chat-Uid'] = $this->buildChatUid($user);
+        }
+
+        return $headers;
     }
 
     private function fastApiBaseUrl(): string

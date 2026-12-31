@@ -11,6 +11,7 @@ use App\Models\ProductVariant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\Sanctum;
@@ -490,7 +491,7 @@ class ChatApiTest extends TestCase
             'image_base64' => base64_encode('raw-image-bytes'),
         ])->assertStatus(422);
 
-        $oversized = 'data:image/jpeg;base64,'.base64_encode(str_repeat('A', 3_700_000));
+        $oversized = 'data:image/jpeg;base64,'.base64_encode(str_repeat('A', 2_700_000));
         $this->postJson('/api/chat/messages', [
             'message' => 'Ảnh quá lớn',
             'image_base64' => $oversized,
@@ -763,5 +764,282 @@ class ChatApiTest extends TestCase
         ])->assertOk();
 
         $this->assertSame([], $response->json('data.assistant_message.metadata.recommended_products'));
+    }
+
+    public function test_unverified_inactive_and_banned_users_are_blocked_on_all_chat_endpoints(): void
+    {
+        $invalidUsers = [
+            User::factory()->create(['email_verified_at' => null, 'status' => 'active']),
+            User::factory()->create(['email_verified_at' => now(), 'status' => 'inactive']),
+            User::factory()->create(['email_verified_at' => now(), 'status' => 'banned']),
+        ];
+
+        Http::fake();
+
+        foreach ($invalidUsers as $user) {
+            Sanctum::actingAs($user);
+
+            $this->getJson('/api/chat/health')->assertForbidden();
+            $this->getJson('/api/chat/sessions')->assertForbidden();
+            $this->getJson('/api/chat/sessions/fake-token-123/messages')->assertForbidden();
+            $this->postJson('/api/chat/messages', ['message' => 'Xin chào'])->assertForbidden();
+            $this->deleteJson('/api/chat/sessions/fake-token-123')->assertForbidden();
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_laravel_forwards_internal_secret_and_isolated_chat_uid_headers(): void
+    {
+        config([
+            'services.fastapi.url' => 'http://ai-test.local:8001',
+            'services.chatbot.internal_secret' => 'super-secret-internal-key',
+            'services.chatbot.id_salt' => 'test-hmac-salt-value',
+        ]);
+
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+
+        $capturedHeaders = [];
+        Http::fake([
+            'http://ai-test.local:8001/*' => function (HttpRequest $request) use (&$capturedHeaders) {
+                $capturedHeaders[] = [
+                    'url' => $request->url(),
+                    'secret' => $request->header('X-Internal-Secret')[0] ?? null,
+                    'uid' => $request->header('X-Chat-Uid')[0] ?? null,
+                ];
+
+                if (str_ends_with($request->url(), '/health')) {
+                    return Http::response([
+                        'ok' => true,
+                        'status' => 'ok',
+                        'local_model' => 'tro-ly-it',
+                        'indexed_chunks' => 5,
+                    ], 200);
+                }
+
+                return Http::response([
+                    'ok' => true,
+                    'reply' => 'Xin chào bạn!',
+                    'error_code' => null,
+                    'route' => 'LOCAL',
+                    'model_used' => 'tro-ly-it',
+                    'sources' => [],
+                    'latency_s' => 0.2,
+                ], 200);
+            },
+        ]);
+
+        $expectedUidA = 'usr_'.substr(hash_hmac('sha256', (string) $userA->id, 'test-hmac-salt-value'), 0, 24);
+        $expectedUidB = 'usr_'.substr(hash_hmac('sha256', (string) $userB->id, 'test-hmac-salt-value'), 0, 24);
+
+        Sanctum::actingAs($userA);
+        $this->getJson('/api/chat/health')->assertOk()->assertJsonPath('data.status', 'online');
+        $this->postJson('/api/chat/messages', ['message' => 'Xin chào A'])->assertOk();
+
+        Sanctum::actingAs($userB);
+        $this->postJson('/api/chat/messages', ['message' => 'Xin chào B'])->assertOk();
+
+        $this->assertCount(3, $capturedHeaders);
+        foreach ($capturedHeaders as $entry) {
+            $this->assertSame('super-secret-internal-key', $entry['secret']);
+            $this->assertMatchesRegularExpression('/^usr_[a-f0-9]{24}$/', (string) $entry['uid']);
+        }
+        $this->assertSame($expectedUidA, $capturedHeaders[0]['uid']);
+        $this->assertSame($expectedUidA, $capturedHeaders[1]['uid']);
+        $this->assertSame($expectedUidB, $capturedHeaders[2]['uid']);
+        $this->assertNotSame($expectedUidA, $expectedUidB);
+    }
+
+    public function test_message_length_history_truncation_image_limit_and_svg_spoofing_are_enforced(): void
+    {
+        config(['services.fastapi.url' => 'http://ai-test.local:8001']);
+        $user = User::factory()->create();
+
+        $session = ChatSession::create([
+            'user_id' => $user->id,
+            'session_token' => 'valid-session_token-01',
+            'title' => 'Test truncation',
+        ]);
+        ChatMessage::create([
+            'chat_session_id' => $session->id,
+            'sender' => 'user',
+            'message' => str_repeat('a', 1500),
+        ]);
+        ChatMessage::create([
+            'chat_session_id' => $session->id,
+            'sender' => 'assistant',
+            'message' => str_repeat('b', 1200),
+        ]);
+
+        $capturedPayload = null;
+        Http::fake([
+            'http://ai-test.local:8001/api/chat' => function (HttpRequest $request) use (&$capturedPayload) {
+                $capturedPayload = $request->data();
+
+                return Http::response([
+                    'ok' => true,
+                    'reply' => 'OK',
+                    'error_code' => null,
+                    'route' => 'LOCAL',
+                    'model_used' => 'tro-ly-it',
+                    'sources' => [],
+                    'latency_s' => 0.1,
+                ], 200);
+            },
+        ]);
+
+        Sanctum::actingAs($user);
+
+        // Chặn message > 2000 ký tự
+        $this->postJson('/api/chat/messages', [
+            'message' => str_repeat('x', 2001),
+        ])->assertStatus(422);
+
+        // Chặn ảnh > 2.5MB
+        $this->postJson('/api/chat/messages', [
+            'message' => 'Ảnh vượt ngưỡng 2.5MB',
+            'image_base64' => 'data:image/jpeg;base64,'.base64_encode(str_repeat('Z', 2_621_441)),
+        ])->assertStatus(422);
+
+        // Chặn payload SVG/HTML/PHP giả mạo MIME image/png
+        foreach (['<svg onload=alert(1)>', '<!DOCTYPE html><script>x</script>', '<?php echo 1; ?>'] as $bad) {
+            $this->postJson('/api/chat/messages', [
+                'message' => 'Thử giả mạo ảnh',
+                'image_base64' => 'data:image/png;base64,'.base64_encode($bad),
+            ])->assertStatus(422);
+        }
+
+        // Chặn session_token chứa ký tự lạ
+        $this->postJson('/api/chat/messages', [
+            'message' => 'Test token',
+            'session_token' => '../admin;drop',
+        ])->assertStatus(422);
+
+        // Lịch sử gửi sang FastAPI phải được cắt tối đa 800 ký tự / tin
+        $this->postJson('/api/chat/messages', [
+            'message' => 'Tiếp tục',
+            'session_token' => $session->session_token,
+        ])->assertOk();
+
+        $this->assertNotNull($capturedPayload);
+        $this->assertCount(2, $capturedPayload['history']);
+        $this->assertSame(800, mb_strlen($capturedPayload['history'][0]['content']));
+        $this->assertSame(800, mb_strlen($capturedPayload['history'][1]['content']));
+    }
+
+    public function test_vision_daily_quota_blocks_extra_images_while_allowing_text_messages(): void
+    {
+        config([
+            'services.fastapi.url' => 'http://ai-test.local:8001',
+            'services.chatbot.vision_daily_limit' => 2,
+        ]);
+
+        $user = User::factory()->create();
+        RateLimiter::clear('chat:send:'.$user->id);
+        RateLimiter::clear('chat:vision:daily:'.$user->id.':'.now()->format('Y-m-d'));
+
+        Http::fake([
+            'http://ai-test.local:8001/api/chat' => Http::response([
+                'ok' => true,
+                'reply' => 'Đã nhận diện sản phẩm.',
+                'error_code' => null,
+                'route' => 'CLOUD',
+                'model_used' => 'qwen/qwen3.8-27b',
+                'sources' => [],
+                'latency_s' => 0.3,
+            ], 200),
+        ]);
+
+        Sanctum::actingAs($user);
+        $img = 'data:image/jpeg;base64,'.base64_encode('valid-test-jpeg-bytes');
+
+        $this->postJson('/api/chat/messages', ['message' => 'Ảnh 1', 'image_base64' => $img])->assertOk();
+        $this->postJson('/api/chat/messages', ['message' => 'Ảnh 2', 'image_base64' => $img])->assertOk();
+        $this->postJson('/api/chat/messages', ['message' => 'Ảnh 3', 'image_base64' => $img])
+            ->assertStatus(429)
+            ->assertHeader('Retry-After');
+
+        // Tin nhắn văn bản thuần vẫn hoạt động bình thường
+        $this->postJson('/api/chat/messages', ['message' => 'Hỏi bằng chữ bình thường'])->assertOk();
+    }
+
+    public function test_inflight_cache_lock_prevents_concurrent_requests_for_same_user(): void
+    {
+        config(['services.fastapi.url' => 'http://ai-test.local:8001']);
+        $user = User::factory()->create();
+        RateLimiter::clear('chat:send:'.$user->id);
+
+        Http::fake([
+            'http://ai-test.local:8001/api/chat' => Http::response([
+                'ok' => true,
+                'reply' => 'Phản hồi xong.',
+                'error_code' => null,
+                'route' => 'LOCAL',
+                'model_used' => 'tro-ly-it',
+                'sources' => [],
+                'latency_s' => 0.1,
+            ], 200),
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $lock = Cache::lock('chat:inflight:'.$user->id, 60);
+        $this->assertTrue($lock->get());
+
+        try {
+            $this->postJson('/api/chat/messages', ['message' => 'Gửi trùng lúc'])
+                ->assertStatus(429)
+                ->assertHeader('Retry-After');
+            Http::assertNothingSent();
+        } finally {
+            $lock->release();
+        }
+
+        $this->postJson('/api/chat/messages', ['message' => 'Gửi sau khi nhả lock'])->assertOk();
+    }
+
+    public function test_standardized_fastapi_response_and_error_envelope_are_handled_safely(): void
+    {
+        config(['services.fastapi.url' => 'http://ai-test.local:8001']);
+        $user = User::factory()->create();
+        Sanctum::actingAs($user);
+
+        Http::fakeSequence('http://ai-test.local:8001/api/chat')
+            ->push([
+                'ok' => true,
+                'reply' => 'Phản hồi theo chuẩn envelope mới.',
+                'error_code' => null,
+                'route' => 'LOCAL',
+                'model_used' => 'tro-ly-it',
+                'sources' => [],
+                'latency_s' => 0.2,
+            ], 200)
+            ->push([
+                'ok' => false,
+                'reply' => 'Trợ lý tạm thời gặp sự cố xử lý.',
+                'error_code' => 'INTERNAL_ERROR',
+            ], 500)
+            ->push([
+                'ok' => false,
+                'reply' => 'Dịch vụ AI tạm thời không khả dụng.',
+                'error_code' => 'GUARD_UNAVAILABLE',
+            ], 200);
+
+        $this->postJson('/api/chat/messages', ['message' => 'Tin chuẩn mới'])
+            ->assertOk()
+            ->assertJsonPath('data.assistant_message.message', 'Phản hồi theo chuẩn envelope mới.');
+
+        $this->postJson('/api/chat/messages', ['message' => 'Gặp lỗi 500'])
+            ->assertStatus(503)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'Trợ lý tạm thời gặp sự cố xử lý.');
+
+        $this->postJson('/api/chat/messages', ['message' => 'Envelope ok=false'])
+            ->assertStatus(503)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'Dịch vụ AI tạm thời không khả dụng.');
+
+        $this->assertDatabaseCount('chat_messages', 2);
     }
 }

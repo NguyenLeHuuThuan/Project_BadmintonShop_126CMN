@@ -47,8 +47,47 @@ const MODE_OPTIONS = [
 ];
 
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const MAX_IMAGE_BYTES = Math.floor(3.5 * 1024 * 1024);
+const MAX_IMAGE_BYTES = Math.floor(2.5 * 1024 * 1024);
 const MAX_CANVAS_EDGE = 1200;
+
+function isRequestCanceled(err) {
+    return (
+        err?.code === "ERR_CANCELED" ||
+        err?.name === "CanceledError" ||
+        err?.name === "AbortError"
+    );
+}
+
+function safeInternalPath(url, fallback) {
+    if (typeof url !== "string") return fallback;
+    const trimmed = url.trim();
+    if (
+        trimmed.startsWith("/") &&
+        !trimmed.startsWith("//") &&
+        !trimmed.includes("\\")
+    ) {
+        return trimmed;
+    }
+    return fallback;
+}
+
+function safeImageUrl(src) {
+    if (typeof src !== "string") return null;
+    const trimmed = src.trim();
+    if (!trimmed) return null;
+    if (
+        /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)
+    ) {
+        return trimmed;
+    }
+    if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\")) {
+        return trimmed;
+    }
+    if (/^https?:\/\//i.test(trimmed)) {
+        return trimmed;
+    }
+    return null;
+}
 
 function estimateDataUrlBytes(dataUrl) {
     const commaIdx = dataUrl.indexOf(",");
@@ -117,7 +156,7 @@ async function compressImageFile(file) {
     }
 
     if (byteSize > MAX_IMAGE_BYTES) {
-        throw new Error("Ảnh quá lớn dù đã nén. Vui lòng chọn ảnh khác dưới 3.5MB.");
+        throw new Error("Ảnh quá lớn dù đã nén. Vui lòng chọn ảnh khác dưới 2.5MB.");
     }
 
     return {
@@ -221,16 +260,18 @@ function ProductSuggestionCard({ product }) {
         product.sale_price !== null &&
         product.sale_price !== undefined &&
         Number(product.sale_price) < Number(product.base_price);
+    const safeUrl = safeInternalPath(product.url, `/products/${encodeURIComponent(String(product.id ?? ""))}`);
+    const safeThumb = safeImageUrl(product.thumbnail);
 
     return (
         <Link
-            to={product.url || `/products/${product.id}`}
+            to={safeUrl}
             className="flex items-center gap-2.5 rounded-lg border border-gray-200 bg-white p-2 hover:border-[#1B2B4B] hover:shadow-sm transition"
         >
             <div className="w-12 h-12 rounded-md bg-gray-100 overflow-hidden shrink-0 flex items-center justify-center">
-                {product.thumbnail && !imgFailed ? (
+                {safeThumb && !imgFailed ? (
                     <img
-                        src={product.thumbnail}
+                        src={safeThumb}
                         alt={product.name}
                         onError={() => setImgFailed(true)}
                         className="w-full h-full object-cover"
@@ -293,8 +334,54 @@ export default function ChatbotWidget({ account }) {
     const textareaRef = useRef(null);
     const fileInputRef = useRef(null);
     const modePopoverRef = useRef(null);
+    const sendingRef = useRef(false);
+    const sendControllerRef = useRef(null);
+    const historyControllerRef = useRef(null);
+    const deleteControllerRef = useRef(null);
     const user = account === undefined ? sessionUser : account;
+    const currentUserId = user?.id ?? null;
+    const prevUserIdRef = useRef(currentUserId);
     const activeModeOption = MODE_OPTIONS.find((opt) => opt.value === mode) || MODE_OPTIONS[0];
+
+    const abortActiveRequests = useCallback(() => {
+        if (sendControllerRef.current) {
+            sendControllerRef.current.abort();
+            sendControllerRef.current = null;
+        }
+        if (historyControllerRef.current) {
+            historyControllerRef.current.abort();
+            historyControllerRef.current = null;
+        }
+        if (deleteControllerRef.current) {
+            deleteControllerRef.current.abort();
+            deleteControllerRef.current = null;
+        }
+    }, []);
+
+    const resetConversationState = useCallback(() => {
+        abortActiveRequests();
+        sendingRef.current = false;
+        setSending(false);
+        setDeleting(false);
+        setLoadingHistory(false);
+        setSessions([]);
+        setActiveSessionToken(null);
+        setMessages([]);
+        setInput("");
+        setShowSessions(false);
+        setErrorState(null);
+        setLastFailedPayload(null);
+        setAttachedImage(null);
+        setCompressingImage(false);
+        setModeMenuOpen(false);
+        setInitializedForUser(null);
+    }, [abortActiveRequests]);
+
+    useEffect(() => {
+        return () => {
+            abortActiveRequests();
+        };
+    }, [abortActiveRequests]);
 
     useEffect(() => {
         if (account !== undefined) {
@@ -302,34 +389,36 @@ export default function ChatbotWidget({ account }) {
             return;
         }
         let active = true;
-        readAuthSession()
-            .then((session) => {
-                if (!active) return;
-                setSessionUser(session.user || null);
-                setAuthChecked(true);
-            })
-            .catch(() => {
-                if (!active) return;
-                setSessionUser(null);
-                setAuthChecked(true);
-            });
+        const syncSession = (force = false) => {
+            readAuthSession({ force })
+                .then((session) => {
+                    if (!active) return;
+                    setSessionUser(session.user || null);
+                    setAuthChecked(true);
+                })
+                .catch(() => {
+                    if (!active) return;
+                    setSessionUser(null);
+                    setAuthChecked(true);
+                });
+        };
+        syncSession(open);
+        const onFocusOrShow = () => syncSession(true);
+        window.addEventListener("focus", onFocusOrShow);
+        window.addEventListener("pageshow", onFocusOrShow);
         return () => {
             active = false;
+            window.removeEventListener("focus", onFocusOrShow);
+            window.removeEventListener("pageshow", onFocusOrShow);
         };
-    }, [account, location.pathname]);
+    }, [account, location.pathname, open]);
 
     useEffect(() => {
-        if (!user?.id) {
-            setSessions([]);
-            setActiveSessionToken(null);
-            setMessages([]);
-            setShowSessions(false);
-            setErrorState(null);
-            setAttachedImage(null);
-            setModeMenuOpen(false);
-            setInitializedForUser(null);
+        if (prevUserIdRef.current !== currentUserId) {
+            prevUserIdRef.current = currentUserId;
+            resetConversationState();
         }
-    }, [user?.id]);
+    }, [currentUserId, resetConversationState]);
 
     useEffect(() => {
         if (open) {
@@ -358,29 +447,55 @@ export default function ChatbotWidget({ account }) {
     const handleUnauthorized = useCallback(() => {
         setSessionUser(null);
         setAuthChecked(true);
-        setSessions([]);
-        setActiveSessionToken(null);
-        setMessages([]);
-        setAttachedImage(null);
-        setInitializedForUser(null);
+        resetConversationState();
         setErrorState({
             type: "auth",
             message: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục trò chuyện.",
         });
-    }, []);
+    }, [resetConversationState]);
+
+    const handleForbidden = useCallback((serverMsg) => {
+        abortActiveRequests();
+        sendingRef.current = false;
+        setSending(false);
+        setLoadingHistory(false);
+        setErrorState({
+            type: "auth",
+            message:
+                serverMsg ||
+                "Tài khoản chưa được xác minh email hoặc đang bị khóa, không thể sử dụng trợ lý AI.",
+        });
+    }, [abortActiveRequests]);
 
     const loadSessionMessages = useCallback(
         async (token) => {
+            if (historyControllerRef.current) {
+                historyControllerRef.current.abort();
+            }
+            const controller = new AbortController();
+            historyControllerRef.current = controller;
+            const requestUserId = currentUserId;
+
             setLoadingHistory(true);
             setErrorState(null);
             try {
-                const data = await chatApi.getMessages(token);
+                const data = await chatApi.getMessages(token, controller.signal);
+                if (controller.signal.aborted || prevUserIdRef.current !== requestUserId) {
+                    return;
+                }
                 setActiveSessionToken(data.session?.session_token || token);
                 setMessages(data.messages || []);
                 setShowSessions(false);
             } catch (err) {
+                if (isRequestCanceled(err) || prevUserIdRef.current !== requestUserId) {
+                    return;
+                }
                 if (err.response?.status === 401) {
                     handleUnauthorized();
+                    return;
+                }
+                if (err.response?.status === 403) {
+                    handleForbidden(err.response?.data?.message);
                     return;
                 }
                 setErrorState({
@@ -388,23 +503,39 @@ export default function ChatbotWidget({ account }) {
                     message: err.response?.data?.message || "Không thể tải lịch sử trò chuyện.",
                 });
             } finally {
-                setLoadingHistory(false);
+                if (historyControllerRef.current === controller) {
+                    historyControllerRef.current = null;
+                    setLoadingHistory(false);
+                }
             }
         },
-        [handleUnauthorized]
+        [currentUserId, handleUnauthorized, handleForbidden]
     );
 
     const bootstrapSessions = useCallback(async () => {
-        if (!user?.id) return;
+        if (!currentUserId) return;
+        if (historyControllerRef.current) {
+            historyControllerRef.current.abort();
+        }
+        const controller = new AbortController();
+        historyControllerRef.current = controller;
+        const requestUserId = currentUserId;
+
         setLoadingHistory(true);
         setErrorState(null);
         try {
-            const list = await chatApi.listSessions();
+            const list = await chatApi.listSessions(controller.signal);
+            if (controller.signal.aborted || prevUserIdRef.current !== requestUserId) {
+                return;
+            }
             setSessions(list);
-            setInitializedForUser(user.id);
+            setInitializedForUser(requestUserId);
             if (list.length > 0) {
                 const latest = list[0];
-                const data = await chatApi.getMessages(latest.session_token);
+                const data = await chatApi.getMessages(latest.session_token, controller.signal);
+                if (controller.signal.aborted || prevUserIdRef.current !== requestUserId) {
+                    return;
+                }
                 setActiveSessionToken(data.session?.session_token || latest.session_token);
                 setMessages(data.messages || []);
             } else {
@@ -412,8 +543,15 @@ export default function ChatbotWidget({ account }) {
                 setMessages([]);
             }
         } catch (err) {
+            if (isRequestCanceled(err) || prevUserIdRef.current !== requestUserId) {
+                return;
+            }
             if (err.response?.status === 401) {
                 handleUnauthorized();
+                return;
+            }
+            if (err.response?.status === 403) {
+                handleForbidden(err.response?.data?.message);
                 return;
             }
             setErrorState({
@@ -421,9 +559,12 @@ export default function ChatbotWidget({ account }) {
                 message: err.response?.data?.message || "Không thể tải danh sách hội thoại.",
             });
         } finally {
-            setLoadingHistory(false);
+            if (historyControllerRef.current === controller) {
+                historyControllerRef.current = null;
+                setLoadingHistory(false);
+            }
         }
-    }, [user?.id, handleUnauthorized]);
+    }, [currentUserId, handleUnauthorized, handleForbidden]);
 
     useEffect(() => {
         if (open && user?.id && initializedForUser !== user.id) {
@@ -432,8 +573,13 @@ export default function ChatbotWidget({ account }) {
     }, [open, user?.id, initializedForUser, bootstrapSessions]);
 
     const handleNewSession = () => {
+        abortActiveRequests();
+        sendingRef.current = false;
+        setSending(false);
+        setLoadingHistory(false);
         setActiveSessionToken(null);
         setMessages([]);
+        setInput("");
         setShowSessions(false);
         setErrorState(null);
         setLastFailedPayload(null);
@@ -442,19 +588,37 @@ export default function ChatbotWidget({ account }) {
     };
 
     const handleDeleteCurrentSession = async () => {
-        if (!activeSessionToken || deleting) return;
+        if (!activeSessionToken || deleting || sendingRef.current) return;
+        if (deleteControllerRef.current) {
+            deleteControllerRef.current.abort();
+        }
+        const controller = new AbortController();
+        deleteControllerRef.current = controller;
+        const requestUserId = currentUserId;
+        const targetToken = activeSessionToken;
+
         setDeleting(true);
         setErrorState(null);
         try {
-            await chatApi.deleteSession(activeSessionToken);
-            const remaining = sessions.filter((s) => s.session_token !== activeSessionToken);
+            await chatApi.deleteSession(targetToken, controller.signal);
+            if (controller.signal.aborted || prevUserIdRef.current !== requestUserId) {
+                return;
+            }
+            const remaining = sessions.filter((s) => s.session_token !== targetToken);
             setSessions(remaining);
             setActiveSessionToken(null);
             setMessages([]);
             setShowSessions(false);
         } catch (err) {
+            if (isRequestCanceled(err) || prevUserIdRef.current !== requestUserId) {
+                return;
+            }
             if (err.response?.status === 401) {
                 handleUnauthorized();
+                return;
+            }
+            if (err.response?.status === 403) {
+                handleForbidden(err.response?.data?.message);
                 return;
             }
             setErrorState({
@@ -462,7 +626,10 @@ export default function ChatbotWidget({ account }) {
                 message: err.response?.data?.message || "Không thể xóa phiên trò chuyện.",
             });
         } finally {
-            setDeleting(false);
+            if (deleteControllerRef.current === controller) {
+                deleteControllerRef.current = null;
+                setDeleting(false);
+            }
         }
     };
 
@@ -490,7 +657,15 @@ export default function ChatbotWidget({ account }) {
         const text = String(rawText || "").trim();
         const imageToSend = imageOverride !== undefined ? imageOverride : attachedImage;
 
-        if ((!text && !imageToSend) || sending || compressingImage || !user?.id) return;
+        if ((!text && !imageToSend) || sendingRef.current || sending || compressingImage || !user?.id) return;
+
+        if (sendControllerRef.current) {
+            sendControllerRef.current.abort();
+        }
+        const controller = new AbortController();
+        sendControllerRef.current = controller;
+        const requestUserId = user.id;
+        sendingRef.current = true;
 
         setSending(true);
         setErrorState(null);
@@ -526,7 +701,12 @@ export default function ChatbotWidget({ account }) {
                 mode,
                 imageBase64: imageToSend?.dataUrl || null,
                 imageMimeType: imageToSend?.mimeType || null,
+                signal: controller.signal,
             });
+
+            if (controller.signal.aborted || prevUserIdRef.current !== requestUserId) {
+                return;
+            }
 
             const savedSession = data.session;
             const savedUserMessage = {
@@ -545,12 +725,19 @@ export default function ChatbotWidget({ account }) {
                 return [savedSession, ...filtered];
             });
         } catch (err) {
+            if (isRequestCanceled(err) || prevUserIdRef.current !== requestUserId) {
+                return;
+            }
             setMessages((prev) => prev.filter((m) => m.id !== tempId));
             const status = err.response?.status;
             const serverMsg = err.response?.data?.message;
 
             if (status === 401) {
                 handleUnauthorized();
+                return;
+            }
+            if (status === 403) {
+                handleForbidden(serverMsg);
                 return;
             }
             if (status === 429) {
@@ -580,7 +767,11 @@ export default function ChatbotWidget({ account }) {
                 message: serverMsg || "Gửi tin nhắn thất bại. Vui lòng thử lại.",
             });
         } finally {
-            setSending(false);
+            if (sendControllerRef.current === controller) {
+                sendControllerRef.current = null;
+                sendingRef.current = false;
+                setSending(false);
+            }
         }
     };
 
@@ -644,7 +835,7 @@ export default function ChatbotWidget({ account }) {
                                         <button
                                             type="button"
                                             title="Xóa hội thoại hiện tại"
-                                            disabled={deleting}
+                                            disabled={deleting || sending}
                                             onClick={handleDeleteCurrentSession}
                                             className="p-1.5 rounded-lg hover:bg-red-500/80 transition disabled:opacity-50"
                                         >
@@ -781,8 +972,9 @@ export default function ChatbotWidget({ account }) {
                                     ) : (
                                         messages.map((msg) => {
                                             const isUser = msg.sender === "user";
-                                            const userImageSrc =
-                                                msg.localImagePreview || msg.metadata?.image_data_url || null;
+                                            const userImageSrc = safeImageUrl(
+                                                msg.localImagePreview || msg.metadata?.image_data_url || null
+                                            );
                                             const showUserText = !(
                                                 isUser &&
                                                 msg.metadata?.is_image_only &&
