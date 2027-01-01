@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Api\Seller\SellerDashboardController;
+use App\Http\Controllers\Api\Seller\SellerInventoryController;
 use App\Http\Controllers\Api\Seller\SellerOrderController;
+use App\Http\Controllers\Api\Seller\SellerProductController;
 use App\Http\Controllers\Api\Seller\SellerRevenueController;
 use App\Http\Controllers\Api\Seller\SellerStoreController;
 use Illuminate\Support\Facades\Route;
@@ -22,6 +24,25 @@ Route::prefix('seller')
             Route::get('/revenue-chart', [SellerDashboardController::class, 'revenueChart']);
             Route::get('/recent-orders', [SellerDashboardController::class, 'recentOrders']);
             Route::get('/top-products', [SellerDashboardController::class, 'topProducts']);
+        });
+
+        Route::get('/catalog-options', [SellerProductController::class, 'catalogOptions']);
+
+        Route::prefix('products')->group(function () {
+            Route::get('/', [SellerProductController::class, 'index']);
+            Route::post('/', [SellerProductController::class, 'store']);
+            Route::get('/{product}', [SellerProductController::class, 'show'])->whereNumber('product');
+            Route::put('/{product}', [SellerProductController::class, 'update'])->whereNumber('product');
+            Route::patch('/{product}/visibility', [SellerProductController::class, 'updateVisibility'])->whereNumber('product');
+            Route::patch('/{product}/stock', [SellerInventoryController::class, 'adjustProductStock'])->whereNumber('product');
+            Route::post('/{product}/thumbnail', [SellerProductController::class, 'uploadThumbnail'])->whereNumber('product');
+            Route::delete('/{product}', [SellerProductController::class, 'destroy'])->whereNumber('product');
+        });
+
+        Route::prefix('inventory')->group(function () {
+            Route::get('/', [SellerInventoryController::class, 'index']);
+            Route::patch('/products/{product}/stock', [SellerInventoryController::class, 'adjustProductStock'])->whereNumber('product');
+            Route::patch('/variants/{variant}/stock', [SellerInventoryController::class, 'adjustVariantStock'])->whereNumber('variant');
         });
 
         Route::prefix('revenue')->group(function () {

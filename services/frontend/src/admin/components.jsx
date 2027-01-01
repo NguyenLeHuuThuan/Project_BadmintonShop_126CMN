@@ -94,6 +94,8 @@ export function AccountAvatar({ user, source = user.avatar }) {
 }
 
 const statusTones = {
+    pending: "amber", confirmed: "blue", shipping: "blue", delivered: "green", cancelled: "red",
+    unpaid: "amber", paid: "green", failed: "red", refunded: "gray",
     PENDING: "amber", UNPAID: "amber", CONFIRMED: "blue", PACKING: "violet", SHIPPING: "blue",
     COMPLETED: "green", PAID: "green", FAILED: "red", CANCELLED: "red", RETURN_REQUESTED: "amber", REFUNDED: "gray",
     active: "green", inactive: "amber", banned: "red",
