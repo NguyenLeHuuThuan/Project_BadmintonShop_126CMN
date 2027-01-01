@@ -253,11 +253,6 @@ export default function SellerProductsPage() {
     }
   };
 
-  const handleInventoryAdjustFallback = () => {
-    pushToast("Vui lòng cập nhật tồn kho từ tab Quản lý tồn kho sau khi đồng bộ API.");
-    setReloadTick((t) => t + 1);
-  };
-
   const resetFilters = () => {
     setSearchQuery("");
     setDebouncedSearch("");
@@ -628,8 +623,9 @@ export default function SellerProductsPage() {
 
       {activeView === "inventory" && (
         <SellerInventoryTable
-          products={products}
-          onAdjustStock={handleInventoryAdjustFallback}
+          categories={categories}
+          onInventoryChanged={() => setReloadTick((t) => t + 1)}
+          onToast={pushToast}
         />
       )}
 
