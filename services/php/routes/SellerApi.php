@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\Seller\SellerDashboardController;
 use App\Http\Controllers\Api\Seller\SellerInventoryController;
+use App\Http\Controllers\Api\Seller\SellerOrderController;
 use App\Http\Controllers\Api\Seller\SellerProductController;
 use App\Http\Controllers\Api\Seller\SellerRevenueController;
 use App\Http\Controllers\Api\Seller\SellerStoreController;
@@ -50,5 +51,11 @@ Route::prefix('seller')
             Route::get('/history', [SellerRevenueController::class, 'history']);
             Route::get('/transactions/{payment}', [SellerRevenueController::class, 'showTransaction'])
                 ->whereNumber('payment');
+        });
+
+        Route::prefix('orders')->group(function () {
+            Route::get('/', [SellerOrderController::class, 'index']);
+            Route::get('/{order}', [SellerOrderController::class, 'show'])->whereNumber('order');
+            Route::patch('/{order}/status', [SellerOrderController::class, 'updateStatus'])->whereNumber('order');
         });
     });
