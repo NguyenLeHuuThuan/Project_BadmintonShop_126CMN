@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\Seller\SellerDashboardController;
+use App\Http\Controllers\Api\Seller\SellerInventoryController;
 use App\Http\Controllers\Api\Seller\SellerProductController;
 use App\Http\Controllers\Api\Seller\SellerRevenueController;
 use App\Http\Controllers\Api\Seller\SellerStoreController;
@@ -32,8 +33,15 @@ Route::prefix('seller')
             Route::get('/{product}', [SellerProductController::class, 'show'])->whereNumber('product');
             Route::put('/{product}', [SellerProductController::class, 'update'])->whereNumber('product');
             Route::patch('/{product}/visibility', [SellerProductController::class, 'updateVisibility'])->whereNumber('product');
+            Route::patch('/{product}/stock', [SellerInventoryController::class, 'adjustProductStock'])->whereNumber('product');
             Route::post('/{product}/thumbnail', [SellerProductController::class, 'uploadThumbnail'])->whereNumber('product');
             Route::delete('/{product}', [SellerProductController::class, 'destroy'])->whereNumber('product');
+        });
+
+        Route::prefix('inventory')->group(function () {
+            Route::get('/', [SellerInventoryController::class, 'index']);
+            Route::patch('/products/{product}/stock', [SellerInventoryController::class, 'adjustProductStock'])->whereNumber('product');
+            Route::patch('/variants/{variant}/stock', [SellerInventoryController::class, 'adjustVariantStock'])->whereNumber('variant');
         });
 
         Route::prefix('revenue')->group(function () {
