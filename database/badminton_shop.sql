@@ -416,16 +416,25 @@ CREATE TABLE `reviews` (
     `is_approved` TINYINT(1) NOT NULL DEFAULT 1,
     `created_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+    `seller_reply` TEXT NULL,
+    `replied_by` BIGINT UNSIGNED NULL DEFAULT NULL,
+    `replied_at` TIMESTAMP NULL DEFAULT NULL,
+
     PRIMARY KEY (`id`),
     KEY `reviews_product_id_foreign` (`product_id`),
     KEY `reviews_user_id_foreign` (`user_id`),
     KEY `reviews_order_id_foreign` (`order_id`),
+    KEY `reviews_replied_by_foreign` (`replied_by`),
+
     CONSTRAINT `reviews_user_id_foreign`
         FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
     CONSTRAINT `reviews_product_id_foreign`
         FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE CASCADE,
     CONSTRAINT `reviews_order_id_foreign`
-        FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE SET NULL
+        FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `reviews_replied_by_foreign`
+        FOREIGN KEY (`replied_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `chat_sessions` (

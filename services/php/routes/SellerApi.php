@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\Seller\SellerProductController;
 use App\Http\Controllers\Api\Seller\SellerRevenueController;
 use App\Http\Controllers\Api\Seller\SellerStoreController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\Seller\SellerReviewController;
 
 Route::prefix('seller/store')->group(function () {
     Route::get('/', [SellerStoreController::class, 'show']);
@@ -57,5 +58,17 @@ Route::prefix('seller')
             Route::get('/', [SellerOrderController::class, 'index']);
             Route::get('/{order}', [SellerOrderController::class, 'show'])->whereNumber('order');
             Route::patch('/{order}/status', [SellerOrderController::class, 'updateStatus'])->whereNumber('order');
+        });
+        // KAN-94 - Quản lý đánh giá Seller
+        Route::prefix('reviews')->group(function () {
+            Route::get('/', [SellerReviewController::class, 'index']);
+
+            Route::get('/stats', [SellerReviewController::class, 'statistics']);
+
+            Route::post('/{id}/reply', [SellerReviewController::class, 'reply'])
+                ->whereNumber('id');
+
+            Route::patch('/{id}/reply', [SellerReviewController::class, 'updateReply'])
+                ->whereNumber('id');
         });
     });

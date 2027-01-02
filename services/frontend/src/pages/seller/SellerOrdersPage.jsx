@@ -5,7 +5,6 @@ import SellerLayout from "../../layouts/Seller/SellerLayout";
 import OrderDetailModal from "../../components/common/Seller/OrderDetailModal";
 import SellerReviewsSection from "../../components/common/Seller/SellerReviewsSection";
 import sellerOrderApi, {
-  MOCK_SELLER_REVIEWS,
   SELLER_ORDER_STATUS_OPTIONS,
   SELLER_PAYMENT_STATUS_LABELS,
   extractOrderApiError,
@@ -54,8 +53,6 @@ export default function SellerOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
-
-  const [reviews, setReviews] = useState(MOCK_SELLER_REVIEWS);
   const [statusFilter, setStatusFilter] = useState("all");
   const [paymentStatusFilter, setPaymentStatusFilter] = useState("all");
   const [paymentMethodFilter, setPaymentMethodFilter] = useState("all");
@@ -177,13 +174,6 @@ export default function SellerOrdersPage() {
     } catch {
       // Đã hiển thị thông báo lỗi qua pushToast
     }
-  };
-
-  const handleSubmitReply = (reviewId, replyText) => {
-    setReviews((prev) =>
-      prev.map((r) => (r.id === reviewId ? { ...r, reply: replyText } : r))
-    );
-    pushToast("Đã gửi phản hồi đánh giá");
   };
 
   const switchView = (nextView) => {
@@ -515,11 +505,8 @@ export default function SellerOrdersPage() {
         </section>
       )}
 
-      {activeView === "reviews" && (
-        <SellerReviewsSection
-          reviews={reviews}
-          onSubmitReply={handleSubmitReply}
-        />
+          {activeView === "reviews" && (
+        <SellerReviewsSection onNotify={pushToast} />
       )}
 
       <OrderDetailModal
