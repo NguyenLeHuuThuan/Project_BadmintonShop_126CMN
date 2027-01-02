@@ -10,15 +10,11 @@ import SellerOrdersPage from "../pages/seller/SellerOrdersPage";
 import SellerRevenuePage from "../pages/seller/SellerRevenuePage";
 import SellerProfilePage from "../pages/seller/SellerProfilePage";
 import SellerLayout from "../layouts/Seller/SellerLayout";
-
 import SellerStorePage from "../pages/seller/SellerStorePage";
-
-
-import AdminAccountsPage from "../pages/admin/AdminAccountsPage";
-import AdminProductsPage from "../pages/admin/AdminProductsPage";
 import AuthPage from "../pages/auth/AuthPage";
 import OAuthSuccessToast from "../pages/auth/OAuthSuccessToast";
 import RequireAccount from "./RequireAccount";
+import CheckoutPage from "../pages/customer/CheckoutPage";
 
 const AUTH_PAGES = ["login", "register", "forgot-password", "verify-email", "reset-code", "verify-social", "reset-password"];
 const AdminApp = lazy(() => import("../admin/AdminApp"));
@@ -99,6 +95,8 @@ export default function AppRoutes() {
                 <Route path="/products" element={<ProductsPage />} />
                 <Route path="/products/:id" element={<ProductDetailPage />} />
                 <Route path="/cart" element={<CartPage />} />
+                {/* KAN-49 - Giao diện mua sản phẩm (Mock) */}
+                <Route path="/checkout" element={<CheckoutPage />} />
                 <Route element={<RequireAccount roles={["customer"]} editable />}>
                     <Route path="/profile/*" element={<Suspense fallback={<p role="status" className="p-6 text-center">Đang tải tài khoản…</p>}><ProfilePage /></Suspense>} />
                 </Route>
@@ -118,9 +116,6 @@ export default function AppRoutes() {
                 </Route>
 
                 {/* Admin Routes */}
-                <Route path="/admin" element={<Navigate to="/admin/customers" replace />} />
-                <Route path="/admin/customers" element={<AdminAccountsPage />} />
-                <Route path="/admin/products" element={<AdminProductsPage />} />
 
                 <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

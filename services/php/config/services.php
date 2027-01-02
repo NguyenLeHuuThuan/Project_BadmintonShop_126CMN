@@ -21,6 +21,13 @@ return [
 
     'fastapi' => [
         'url' => env('FASTAPI_URL', 'http://fastapi:8000'),
-        'timeout' => (int) env('FASTAPI_TIMEOUT', 60),
+        'timeout' => (int) env('FASTAPI_TIMEOUT', 150),
+    ],
+
+    'chatbot' => [
+        'internal_secret' => env('CHATBOT_INTERNAL_SECRET', ''),
+        'id_salt' => env('CHATBOT_ID_SALT', ''),
+        'vision_daily_limit' => (int) env('CHATBOT_VISION_DAILY_LIMIT', 15),
+        'lock_ttl' => (int) env('CHATBOT_LOCK_TTL', 165),
     ],
 ];

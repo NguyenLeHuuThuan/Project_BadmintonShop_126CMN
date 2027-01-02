@@ -1,12 +1,32 @@
 ﻿export const orderLabels = {
-    PENDING: "Chờ xác nhận", CONFIRMED: "Đã xác nhận", PACKING: "Đang đóng gói",
-    SHIPPING: "Đang giao", COMPLETED: "Hoàn thành", CANCELLED: "Đã hủy",
-    RETURN_REQUESTED: "Yêu cầu hoàn trả", REFUNDED: "Đã hoàn tiền",
+    pending: "Chờ xác nhận",
+    confirmed: "Đã xác nhận",
+    shipping: "Đang giao hàng",
+    delivered: "Hoàn thành",
+    cancelled: "Đã hủy",
 };
-export const paymentLabels = { UNPAID: "Chưa thanh toán", PAID: "Đã thanh toán", REFUNDED: "Đã hoàn tiền", FAILED: "Thất bại" };
+
+export const paymentLabels = {
+    unpaid: "Chưa thanh toán",
+    paid: "Đã thanh toán",
+    failed: "Thanh toán thất bại",
+    refunded: "Đã hoàn tiền",
+};
+
+export const paymentMethodLabels = {
+    cod: "COD",
+    stripe: "Stripe",
+};
+
 const transitions = {
-    PENDING: ["CONFIRMED", "CANCELLED"], CONFIRMED: ["PACKING", "CANCELLED"],
-    PACKING: ["SHIPPING", "CANCELLED"], SHIPPING: ["COMPLETED"], COMPLETED: ["RETURN_REQUESTED"],
-    RETURN_REQUESTED: ["REFUNDED"], CANCELLED: ["REFUNDED"], REFUNDED: [],
+    pending: ["confirmed", "cancelled"],
+    confirmed: ["shipping", "cancelled"],
+    shipping: ["delivered", "cancelled"],
+    delivered: [],
+    cancelled: [],
 };
-export const nextStatuses = order => transitions[order.status].filter(status => status !== "REFUNDED" || order.payment_status === "PAID");
+
+export const nextStatuses = (order) =>
+    Array.isArray(order?.allowed_next_statuses)
+        ? order.allowed_next_statuses
+        : (transitions[order?.order_status] ?? []);

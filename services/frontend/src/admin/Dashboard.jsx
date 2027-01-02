@@ -1,25 +1,25 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Download, Users, Store, Package, ReceiptText, Banknote, Building2 } from "lucide-react";
 import { PageHeader } from "./components";
 import { formatVND } from "./format";
+import sellerDashboardApi from "../api/Seller/sellerDashboardApi";
+import {getAdminOrders,ADMIN_ORDER_STATUS_LABELS} from "../api/Admin/adminOrderApi";
 import "./dashboard.css";
+import {getDashboardSummary, getMonthlyRevenue, getMonthlyOrders, getOrderStatus, getFeaturedProducts} from "../api/Admin/adminDashboardApi";
 
 // Dữ liệu minh họa cho Dashboard, sẽ được thay bằng dữ liệu từ API.
 const periods = ["Tháng 12/2026", "Quý 4/2026", "Năm 2026"];
 const monthlyRevenue = [360, 480, 610, 655, 740, 820, 910, 1130, 1040, 1400, 1610, 1842.5];
 const monthlyOrders = [103, 130, 178, 197, 208, 224, 251, 310, 280, 386, 445, 520];
-const recent = [
-    ["BS5201", "Nguyễn Văn Minh", 3990000, "Hoàn thành", "green"],
-    ["BS5200", "Trần Thị Lan", 2590000, "Đang giao hàng", "blue"],
-    ["BS5199", "Lê Hoàng Phúc", 1890000, "Chờ xác nhận", "amber"],
-    ["BS5198", "Phạm Minh Tuấn", 490000, "Đã hủy", "red"],
-];
-const products = [
-    ["Vợt Yonex Astrox 100ZZ", "racket_yonex_astrox100zz", 84, 3990000],
-    ["Giày Yonex Power Cushion", "shoe_yonex_powercushion", 62, 2590000],
-    ["Quả cầu lông Yonex", "shuttlecock_yonex_tube", 215, 299000],
-];
+// Màu hiển thị trạng thái đơn hàng
+const orderStatusColors = {
+    pending: "amber",
+    confirmed: "blue",
+    shipping: "blue",
+    delivered: "green",
+    cancelled: "red"
+};
 const statuses = ["Hoàn thành", "Đang giao / Xử lý", "Đã hủy"];
 const number = value => value.toLocaleString("vi-VN");
 const total = values => values.reduce((a, b) => a + b, 0);
@@ -58,11 +58,22 @@ function downloadReport(index) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-function Trend({ index, bars = false }) {
-    const values = (bars ? monthlyOrders : monthlyRevenue).slice(-[6, 3, 12][index]);
+function Trend({
+    index,
+    bars = false,
+    revenueData = [],
+    ordersData = []
+}) {
+    const values = (bars ? ordersData : revenueData)
+        .slice(-[6, 3, 12][index]);
     const labels = values.map((_, i) => "T" + (13 - values.length + i));
     const step = 336 / values.length;
-    const points = values.map((v, i) => [step * (i + 0.5), 142 - 122 * v / Math.max(...values)]);
+    const maxValue = Math.max(...values) || 1;
+
+    const points = values.map((v, i) => [
+        step * (i + 0.5),
+        142 - 122 * v / maxValue
+    ]);
     const title = bars ? "Số lượng đơn hàng" : "Doanh thu theo tháng (triệu VNĐ)";
     return <section>
         <h2>{title}</h2>
@@ -84,10 +95,273 @@ function Trend({ index, bars = false }) {
 
 export default function Dashboard() {
     const [index, setIndex] = useState(0);
-    const { cards, percentages, orders } = summary(index);
-    const [done, pending] = percentages;
+    const [dashboardData, setDashboardData] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(false);
+    const [revenueData, setRevenueData] = useState(null);
+    const [revenueError, setRevenueError] = useState(false);
+    const [ordersData, setOrdersData] = useState(null);
+    const [ordersError, setOrdersError] = useState(false);
+    const [orderStatusData, setOrderStatusData] = useState(null);
+    const [orderStatusError, setOrderStatusError] = useState(false);
+    const [recentOrders, setRecentOrders] = useState(null);
+    const [recentOrdersError, setRecentOrdersError] = useState(false);
+    const [topProducts, setTopProducts] = useState(null);
+    const [topProductsError, setTopProductsError] = useState(false);
+    const [featuredProducts, setFeaturedProducts] = useState(null);
+    const [featuredProductsError, setFeaturedProductsError] = useState(false);
+    const { cards: sampleCards } = summary(index);
+
+    // Lấy dữ liệu thống kê từ Backend
+    useEffect(() => {
+        let active = true;
+
+        async function loadDashboard() {
+            try {
+                const data = await getDashboardSummary();
+
+                if (active) {
+                    setDashboardData(data);
+                }
+            } catch (err) {
+                if (active) {
+                    console.error("Lỗi tải Dashboard:", err);
+                    setError(true);
+                }
+            } finally {
+                if (active) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        loadDashboard();
+
+        return () => {
+            active = false;
+        };
+    }, []);
+    // Lấy doanh thu theo tháng từ Backend
+    useEffect(() => {
+        let active = true;
+
+        async function loadMonthlyRevenue() {
+            try {
+                const data = await getMonthlyRevenue(2026);
+
+                if (active) {
+                    const revenues = data.monthly_revenue.map(
+                        item => item.revenue / 1000000
+                    );
+
+                    setRevenueData(revenues);
+                }
+            } catch (err) {
+                if (active) {
+                    console.error("Lỗi tải doanh thu:", err);
+                    setRevenueError(true);
+                }
+            }
+        }
+
+        loadMonthlyRevenue();
+
+        return () => {
+            active = false;
+        };
+    }, []);
+    // Lấy số lượng đơn hàng theo tháng từ Backend
+    useEffect(() => {
+        let active = true;
+
+        async function loadMonthlyOrders() {
+            try {
+                const data = await getMonthlyOrders(2026);
+
+                if (active) {
+                    const orders = data.monthly_orders.map(
+                        item => item.total_orders
+                    );
+
+                    setOrdersData(orders);
+                }
+            } catch (err) {
+                if (active) {
+                    console.error("Lỗi tải số lượng đơn hàng:", err);
+                    setOrdersError(true);
+                }
+            }
+        }
+
+        loadMonthlyOrders();
+
+        return () => {
+            active = false;
+        };
+    }, []);
+    // Lấy thống kê trạng thái đơn hàng từ Backend
+useEffect(() => {
+    let active = true;
+
+    async function loadOrderStatus() {
+        try {
+            const data = await getOrderStatus();
+
+            if (active) {
+                setOrderStatusData(data);
+            }
+        } catch (err) {
+            if (active) {
+                console.error("Lỗi tải trạng thái đơn hàng:", err);
+                setOrderStatusError(true);
+            }
+        }
+    }
+
+    loadOrderStatus();
+
+    return () => {
+        active = false;
+    };
+}, []);
+
+// Dữ liệu biểu đồ trạng thái đơn hàng
+const orders = orderStatusData?.total_orders ?? 0;
+
+const percentages = [
+    orderStatusData?.completed?.percentage ?? 0,
+    orderStatusData?.processing?.percentage ?? 0,
+    orderStatusData?.cancelled?.percentage ?? 0
+];
+
+const [done, pending] = percentages;
+// Lấy 4 đơn hàng gần đây nhất
+useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadRecentOrders() {
+        try {
+            const response = await getAdminOrders({
+                per_page: 4,
+                sort_by: "created_at",
+                sort_dir: "desc"
+            }, controller.signal);
+
+            if (!controller.signal.aborted) {
+                setRecentOrders(response.data.orders);
+            }
+        } catch (err) {
+            if (!controller.signal.aborted) {
+                console.error("Lỗi tải đơn hàng gần đây:", err);
+                setRecentOrdersError(true);
+            }
+        }
+    }
+
+    loadRecentOrders();
+
+    return () => {
+        controller.abort();
+    };
+}, []);
+// Lấy 3 sản phẩm bán chạy nhất
+useEffect(() => {
+    let active = true;
+
+    async function loadTopProducts() {
+        try {
+            const response = await sellerDashboardApi.getTopProducts(3);
+
+            if (active) {
+                setTopProducts(response.data);
+            }
+        } catch (err) {
+            if (active) {
+                console.error("Lỗi tải sản phẩm bán chạy:", err);
+                setTopProductsError(true);
+            }
+        }
+    }
+
+    loadTopProducts();
+
+    return () => {
+        active = false;
+    };
+}, []);
+// Lấy danh sách sản phẩm nổi bật
+useEffect(() => {
+    let active = true;
+
+    async function loadFeaturedProducts() {
+        try {
+            const data = await getFeaturedProducts(5);
+
+            if (active) {
+                setFeaturedProducts(data);
+            }
+        } catch (err) {
+            if (active) {
+                console.error("Lỗi tải sản phẩm nổi bật:", err);
+                setFeaturedProductsError(true);
+            }
+        }
+    }
+
+    loadFeaturedProducts();
+
+    return () => {
+        active = false;
+    };
+}, []);
+    // Hiển thị số liệu thống kê
+    const displayNumber = (value) => {
+        if (loading) return "...";
+        if (error || value == null) return "—";
+        return number(value);
+    };
+
+    const cards = [
+        [
+            "Khách hàng",
+            displayNumber(dashboardData?.total_customers),
+            "Tài khoản hiện có",
+            Users
+        ],
+        [
+            "Người bán",
+            displayNumber(dashboardData?.total_sellers),
+            "Tài khoản hiện có",
+            Store
+        ],
+        sampleCards[2],
+        [
+            "Sản phẩm",
+            displayNumber(dashboardData?.total_products),
+            "Tổng sản phẩm",
+            Package
+        ],
+        [
+            "Đơn hàng",
+            displayNumber(dashboardData?.total_orders),
+            "Tất cả đơn hàng",
+            ReceiptText
+        ],
+        [
+    "Tổng doanh thu",
+    loading
+        ? "..."
+        : error || dashboardData?.total_revenue == null
+            ? "—"
+            : formatVND(dashboardData.total_revenue),
+    "Doanh thu toàn thời gian",
+    Banknote
+],
+    ];
     return <div className="nh-dashboard">
-        <PageHeader title="Dashboard tổng quan" description="BadmintonShop · Dữ liệu minh họa"
+        <PageHeader title="Dashboard tổng quan" description={error
+                                            ? "Không thể tải dữ liệu thống kê"
+                                            : "BadmintonShop · Cửa hàng và báo cáo vẫn dùng dữ liệu minh họa"}
             action={<div className="nh-actions">
                 <select aria-label="Kỳ báo cáo" value={index} onChange={e => setIndex(Number(e.target.value))}>
                     {periods.map((label,i) => <option key={label} value={i}>{label}</option>)}
@@ -100,41 +374,206 @@ export default function Dashboard() {
                 <strong>{value}</strong>
                 <small className={["", "amber", "green"][i]}>{note}</small>
             </section>)}
-        </div>
-        <div className="nh-charts">
-            <Trend index={index}/><Trend index={index} bars/>
+                    </div>
+                    <div className="nh-charts">
+                        {revenueError ? (
+                <section>
+                    <h2>Doanh thu theo tháng (triệu VNĐ)</h2>
+                    <p>Không thể tải dữ liệu doanh thu.</p>
+                </section>
+            ) : revenueData === null ? (
+                <section>
+                    <h2>Doanh thu theo tháng (triệu VNĐ)</h2>
+                    <p>Đang tải dữ liệu...</p>
+                </section>
+            ) : (
+                <Trend index={index} revenueData={revenueData} />
+            )}
+
+                        {ordersError ? (
+                <section>
+                    <h2>Số lượng đơn hàng</h2>
+                    <p>Không thể tải dữ liệu đơn hàng.</p>
+                </section>
+            ) : ordersData === null ? (
+                <section>
+                    <h2>Số lượng đơn hàng</h2>
+                    <p>Đang tải dữ liệu...</p>
+                </section>
+            ) : (
+                <Trend
+                    index={index}
+                    bars
+                    ordersData={ordersData}
+                />
+            )}
             <section>
-                <h2>Trạng thái đơn hàng</h2>
-                <div className="nh-ring" style={{background: `conic-gradient(#16a34a ${done}%, #2563eb 0 ${done+pending}%, #dc2626 0)`}}>
-                    <b>{number(orders)}</b>
+    <h2>Trạng thái đơn hàng</h2>
+
+    {orderStatusError ? (
+        <p>Không thể tải trạng thái đơn hàng.</p>
+    ) : orderStatusData === null ? (
+        <p>Đang tải dữ liệu...</p>
+    ) : (
+        <>
+            <div
+                className="nh-ring"
+                style={{
+                    background: orders > 0
+                        ? `conic-gradient(
+                            #16a34a 0% ${done}%,
+                            #2563eb ${done}% ${done + pending}%,
+                            #dc2626 ${done + pending}% 100%
+                        )`
+                        : "#e5e7eb"
+                }}
+            >
+                <b>{number(orders)}</b>
+            </div>
+
+            {statuses.map((s, i) => (
+                <div className="nh-key" key={s}>
+                    <i
+                        style={{
+                            background: [
+                                "#16a34a",
+                                "#2563eb",
+                                "#dc2626"
+                            ][i]
+                        }}
+                    />
+
+                    {s}
+
+                    <b>{number(percentages[i])}%</b>
                 </div>
-                {statuses.map((s,i) => <div className="nh-key" key={s}>
-                    <i style={{background:["#16a34a","#2563eb","#dc2626"][i]}}/>{s}<b>{percentages[i]}%</b>
-                </div>)}
-            </section>
+            ))}
+        </>
+    )}
+</section>
         </div>
         <div className="nh-bottom">
             <section>
                 <div className="nh-row"><h2>Đơn hàng gần đây</h2><Link to="/admin/orders">Xem tất cả</Link></div>
                 <div className="nh-scroll"><table>
                     <thead><tr>{["Mã đơn","Khách hàng","Tổng tiền","Trạng thái"].map(h => <th key={h}>{h}</th>)}</tr></thead>
-                    <tbody>{recent.map(([id, customer, price, status, tone]) => <tr key={id}>
-                        <td>#{id}</td><td>{customer}</td><td>{formatVND(price)}</td><td><small className={tone}>{status}</small></td>
-                    </tr>)}</tbody>
+                    <tbody>
+    {recentOrdersError ? (
+        <tr>
+            <td colSpan={4} className="empty">
+                Không thể tải danh sách đơn hàng.
+            </td>
+        </tr>
+    ) : recentOrders === null ? (
+        <tr>
+            <td colSpan={4} className="empty">
+                Đang tải dữ liệu...
+            </td>
+        </tr>
+    ) : recentOrders.length === 0 ? (
+        <tr>
+            <td colSpan={4} className="empty">
+                Chưa có đơn hàng.
+            </td>
+        </tr>
+    ) : (
+        recentOrders.map(order => (
+            <tr key={order.id}>
+                <td>#{order.order_code}</td>
+
+                <td>
+                    {order.customer?.name
+                        || order.shipping?.name
+                        || "Khách hàng"}
+                </td>
+
+                <td>
+                    {formatVND(order.total_amount)}
+                </td>
+
+                <td>
+                    <small
+                        className={orderStatusColors[order.order_status]}
+                    >
+                        {ADMIN_ORDER_STATUS_LABELS[order.order_status]
+                            || order.order_status}
+                    </small>
+                </td>
+            </tr>
+        ))
+    )}
+</tbody>
                 </table></div>
             </section>
             <div className="nh-side">
-                <section><h2>Top sản phẩm bán chạy</h2>
-                    {products.map(([name, image, count, price]) => <div className="nh-item" key={name}>
-                        <img alt="" src={"/images/" + image + ".jpg"}/>
-                        <div><b>{name}</b><p>Đã bán {count}</p></div><strong>{formatVND(price)}</strong>
-                    </div>)}
-                </section>
-                <section><h2>Hoạt động mới nhất</h2>
-                    <div className="nh-row"><span>Đã giao đơn #BS5201</span><time>10 phút trước</time></div>
-                    <div className="nh-row"><span>Đã thanh toán qua Stripe</span><time>25 phút trước</time></div>
-                    <div className="nh-row"><span>Cập nhật mã BADMINTON10</span><time>1 giờ trước</time></div>
-                </section>
+                <section>
+    <h2>Top sản phẩm bán chạy</h2>
+
+    {topProductsError ? (
+        <p>Không thể tải danh sách sản phẩm bán chạy.</p>
+    ) : topProducts === null ? (
+        <p>Đang tải dữ liệu...</p>
+    ) : topProducts.length === 0 ? (
+        <p>Chưa có sản phẩm bán chạy.</p>
+    ) : (
+        topProducts.map(product => (
+            <div className="nh-item" key={product.id}>
+                <img
+                    src={product.image || undefined}
+                    alt={product.name}
+                    onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                    }}
+                />
+
+                <div>
+                    <b>{product.name}</b>
+                    <p>Đã bán {number(product.sold)}</p>
+                </div>
+
+                <strong>
+                    {formatVND(
+                        product.promo_price ?? product.price
+                    )}
+                </strong>
+            </div>
+        ))
+    )}
+</section>
+                <section>
+    <h2>Sản phẩm nổi bật</h2>
+
+    {featuredProductsError ? (
+        <p>Không thể tải danh sách sản phẩm nổi bật.</p>
+    ) : featuredProducts === null ? (
+        <p>Đang tải dữ liệu...</p>
+    ) : featuredProducts.length === 0 ? (
+        <p>Chưa có sản phẩm nổi bật.</p>
+    ) : (
+        featuredProducts.map(product => (
+            <div className="nh-item" key={product.id}>
+                <img
+                    src={product.thumbnail || undefined}
+                    alt={product.name}
+                    onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                    }}
+                />
+
+                <div>
+                    <b>{product.name}</b>
+                    <p>
+                        {product.brand_name || "Chưa có thương hiệu"}
+                    </p>
+                </div>
+
+                <strong>
+                    {formatVND(product.price)}
+                </strong>
+            </div>
+        ))
+    )}
+</section>
             </div>
         </div>
     </div>;

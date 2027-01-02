@@ -248,3 +248,17 @@ body:has(.admin .ad-dialog[open]) { overflow: hidden }
     .admin table { min-width: 0 }
     .admin .detail-section { break-inside: avoid }
 }
+/* Hộp thoại xem chi tiết khách hàng */
+.admin .ad-dialog.ad-customer-detail {
+    width: 640px;
+    max-width: calc(100vw - 32px);
+    max-height: 90dvh;
+    overflow-y: auto;
+}
+
+.admin .ad-dialog.ad-customer-detail input,
+.admin .ad-dialog.ad-customer-detail select {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}

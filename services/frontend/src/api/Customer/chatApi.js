@@ -12,36 +12,29 @@ const http = axios.create({
     withXSRFToken: true,
 });
 
-http.interceptors.request.use((config) => {
-    const token = localStorage.getItem("auth_token");
-    if (token && !config.headers.Authorization) {
-        config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-});
-
 function hasXsrfCookie() {
     if (typeof document === "undefined") return false;
     return document.cookie.split("; ").some((cookie) => cookie.startsWith("XSRF-TOKEN="));
 }
 
-async function fetchCsrfCookie() {
+async function fetchCsrfCookie(signal) {
     await http.get(apiUrl.replace(/\/api$/, "") + "/sanctum/csrf-cookie", {
+        signal,
         withXSRFToken: false,
     });
 }
 
-async function mutateWithCsrf(requestFn) {
+async function mutateWithCsrf(requestFn, signal) {
     if (!hasXsrfCookie()) {
-        await fetchCsrfCookie();
+        await fetchCsrfCookie(signal);
     }
 
     try {
         const { data } = await requestFn();
         return data;
     } catch (error) {
-        if (error.response?.status !== 419) throw error;
-        await fetchCsrfCookie();
+        if (error.response?.status !== 419 || signal?.aborted) throw error;
+        await fetchCsrfCookie(signal);
         const { data } = await requestFn();
         return data;
     }
@@ -66,18 +59,35 @@ export const chatApi = {
         return data.data;
     },
 
-    sendMessage: async ({ message, sessionToken = null, mode = "auto" }) => {
+    sendMessage: async ({
+        message = "",
+        sessionToken = null,
+        mode = "auto",
+        imageBase64 = null,
+        imageMimeType = null,
+        signal,
+    }) => {
         const payload = { message, mode };
         if (sessionToken) {
             payload.session_token = sessionToken;
         }
-        const res = await mutateWithCsrf(() => http.post("/chat/messages", payload));
+        if (imageBase64) {
+            payload.image_base64 = imageBase64;
+            if (imageMimeType) {
+                payload.image_mime_type = imageMimeType;
+            }
+        }
+        const res = await mutateWithCsrf(
+            () => http.post("/chat/messages", payload, { signal }),
+            signal
+        );
         return res.data;
     },
 
-    deleteSession: async (sessionToken) => {
-        const res = await mutateWithCsrf(() =>
-            http.delete(`/chat/sessions/${encodeURIComponent(sessionToken)}`)
+    deleteSession: async (sessionToken, signal) => {
+        const res = await mutateWithCsrf(
+            () => http.delete(`/chat/sessions/${encodeURIComponent(sessionToken)}`, { signal }),
+            signal
         );
         return res;
     },
