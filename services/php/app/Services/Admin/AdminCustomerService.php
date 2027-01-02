@@ -106,4 +106,35 @@ public function getCustomers(
 
         return $this->getCustomerById($customer->id);
     }
+        /**
+     * Cập nhật thông tin khách hàng.
+     */
+    public function updateCustomer(int $id, array $data): User
+    {
+        $customer = User::query()
+            ->where('role', UserRole::CUSTOMER->value)
+            ->findOrFail($id);
+
+        $customer->name = trim($data['name']);
+        $customer->email = strtolower(trim($data['email']));
+        $customer->phone = trim($data['phone']);
+
+        // Yêu cầu xác thực lại khi thay đổi email
+        if ($customer->isDirty('email')) {
+            $customer->email_verified_at = null;
+            $customer->verification_code = null;
+            $customer->verification_code_expires_at = null;
+        }
+
+        // Cập nhật trạng thái nếu được gửi lên
+        if (isset($data['status'])) {
+            $customer->status = $data['status'] === 'locked'
+                ? 'banned'
+                : 'active';
+        }
+
+        $customer->save();
+
+        return $this->getCustomerById($customer->id);
+    }
 }

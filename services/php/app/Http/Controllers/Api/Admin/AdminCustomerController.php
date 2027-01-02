@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Services\Admin\AdminCustomerService;
 use App\Http\Requests\Admin\StoreCustomerRequest;
+use App\Http\Requests\Admin\UpdateCustomerRequest;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -78,6 +79,23 @@ public function index(Request $request): JsonResponse
             $customer,
             'Thêm khách hàng thành công',
             201
+        )->header('Cache-Control', 'no-store');
+    }
+        /**
+     * Cập nhật thông tin khách hàng.
+     */
+    public function update(
+        UpdateCustomerRequest $request,
+        int $id
+    ): JsonResponse {
+        $customer = $this->customerService->updateCustomer(
+            $id,
+            $request->validated()
+        );
+
+        return $this->success(
+            $customer,
+            'Cập nhật thông tin khách hàng thành công'
         )->header('Cache-Control', 'no-store');
     }
 }

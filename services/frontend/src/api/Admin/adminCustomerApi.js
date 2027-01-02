@@ -29,3 +29,12 @@ export async function createCustomer(data) {
 
     return response.data.data;
 }
+// Cập nhật thông tin khách hàng
+export async function updateCustomer(id, data) {
+    const response = await apiClient.put(
+        `/admin/customers/${id}`,
+        data
+    );
+
+    return response.data.data;
+}

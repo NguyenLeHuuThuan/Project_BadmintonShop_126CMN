@@ -61,12 +61,11 @@ Route::middleware(['auth:sanctum', 'role:admin'])
         Route::get('/customers', [AdminCustomerController::class, 'index']);
         // Thêm khách hàng
         Route::post('/customers', [AdminCustomerController::class, 'store']);
-
         // Xem chi tiết khách hàng
         Route::get('/customers/{id}', [AdminCustomerController::class, 'show'])
             ->whereNumber('id');
-        // Xem chi tiết khách hàng
-        Route::get('/customers/{id}', [AdminCustomerController::class, 'show'])
+        // Cập nhật thông tin khách hàng
+        Route::put('/customers/{id}', [AdminCustomerController::class, 'update'])
             ->whereNumber('id');
         // Sản phẩm: xem/tìm kiếm/lọc & ẩn/hiện
         Route::get('/products', [AdminProductController::class, 'index']);

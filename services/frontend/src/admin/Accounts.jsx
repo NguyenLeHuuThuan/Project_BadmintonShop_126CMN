@@ -9,7 +9,7 @@ import {
     StatusBadge,
     Toast,
 } from "./components";
-import { getCustomers, getCustomerById, createCustomer } from "../api/Admin/adminCustomerApi";
+import { getCustomers, getCustomerById, createCustomer, updateCustomer } from "../api/Admin/adminCustomerApi";
 import {
     approveAdminSellerRegistration,
     createAdminSeller,
@@ -611,49 +611,55 @@ if (view === "customers") {
     }
 
     // Giữ logic cập nhật tạm thời cho đến bước tiếp theo
-    const existingCustomers = getStore().customers;
-
-    if (
-        existingCustomers.some(
-            (c) => c.email.toLowerCase() === email
-                && c.id !== editingItem.id
-        )
-    ) {
-        setFormError("Email này đã được sử dụng!");
-        return;
-    }
-
-    if (
-        existingCustomers.some(
-            (c) => c.phone === phone
-                && c.id !== editingItem.id
-        )
-    ) {
-        setFormError("Số điện thoại này đã được sử dụng!");
-        return;
-    }
-
-    const customerData = {
-        ...editingItem,
-        name,
-        email,
-        phone
-    };
-
-    updateDataset("customers", (prev) =>
-        prev.map((c) =>
-            c.id === editingItem.id ? customerData : c
-        )
-    );
-
-    showToast("Cập nhật khách hàng thành công!");
-
-    setEditingItem(null);
+        // Cập nhật khách hàng vào database
+    setSubmitting(true);
     setFormError("");
+
+    try {
+        const payload = {
+            name,
+            email,
+            phone
+        };
+
+        if (["active", "locked"].includes(editingItem.status)) {
+            payload.status = editingItem.status;
+        }
+
+        await updateCustomer(editingItem.id, payload);
+
+        // Đóng form sau khi cập nhật thành công
+        setEditingItem(null);
+        setFormError("");
+
+        // Tải lại danh sách khách hàng từ database
+        setCustomerRefresh(prev => prev + 1);
+
+        showToast("Cập nhật khách hàng thành công!");
+
+    } catch (err) {
+        const errors = err.response?.data?.errors;
+
+        if (errors) {
+            const messages = Object.values(errors)
+                .flat()
+                .join(" ");
+
+            setFormError(messages);
+        } else {
+            setFormError(
+                getApiErrorMessage(
+                    err,
+                    "Không thể cập nhật thông tin khách hàng."
+                )
+            );
+        }
+    } finally {
+        setSubmitting(false);
+    }
 
     return;
 }
-
         // Người bán (API Laravel -> MySQL)
         setSubmitting(true);
         setFormError("");
