@@ -9,7 +9,7 @@ import {
     StatusBadge,
     Toast,
 } from "./components";
-import { getCustomers, getCustomerById } from "../api/Admin/adminCustomerApi";
+import { getCustomers, getCustomerById, createCustomer } from "../api/Admin/adminCustomerApi";
 import {
     approveAdminSellerRegistration,
     createAdminSeller,
@@ -179,6 +179,7 @@ export default function Accounts({ view }) {
     // Phân trang danh sách khách hàng
     const [customerPage, setCustomerPage] = useState(1);
     const [customerPageSize, setCustomerPageSize] = useState(10);
+    const [customerRefresh, setCustomerRefresh] = useState(0);
 
     const [customerMeta, setCustomerMeta] = useState({
         current_page: 1,
@@ -357,14 +358,15 @@ export default function Accounts({ view }) {
             cancelled = true;
         };
     }, [
-        view,
-        meta.title,
-        updateDataset,
-        customerPage,
-        customerPageSize,
-        filters.customers.search,
-        filters.customers.status
-    ]);
+    view,
+    meta.title,
+    updateDataset,
+    customerPage,
+    customerPageSize,
+    filters.customers.search,
+    filters.customers.status,
+    customerRefresh
+]);
 
     const currentRows = datasets[meta.sourceKey];
     const activeFilter = filters[view] || { search: "", status: "all" };
@@ -555,48 +557,102 @@ export default function Accounts({ view }) {
         }
 
         // Mock Khách hàng giữ nguyên
-        if (view === "customers") {
-            const existingCustomers = getStore().customers;
-            if (
-                existingCustomers.some(
-                    (c) => c.email.toLowerCase() === email && c.id !== editingItem.id
-                )
-            ) {
-                setFormError("Email này đã được sử dụng!");
-                return;
-            }
-            if (
-                existingCustomers.some(
-                    (c) => c.phone === phone && c.id !== editingItem.id
-                )
-            ) {
-                setFormError("Số điện thoại này đã được sử dụng!");
-                return;
-            }
+        // Quản lý khách hàng
+if (view === "customers") {
 
-            const customerData = { ...editingItem, name, email, phone };
-            if (editingItem.id === null) {
-                const maxId = existingCustomers.reduce((max, c) => {
-                    const num = Number(String(c.id).replace(/^KH/i, ""));
-                    return Number.isFinite(num) ? Math.max(max, num) : max;
-                }, 0);
-                const newCustomer = {
-                    ...customerData,
-                    id: `KH${String(maxId + 1).padStart(3, "0")}`,
-                };
-                updateDataset("customers", (prev) => [newCustomer, ...prev]);
-                handleReset();
-                showToast("Thêm khách hàng thành công!");
-            } else {
-                updateDataset("customers", (prev) =>
-                    prev.map((c) => (c.id === editingItem.id ? customerData : c))
-                );
-                showToast("Cập nhật khách hàng thành công!");
-            }
+    // Thêm khách hàng vào database
+    if (editingItem.id === null) {
+        setSubmitting(true);
+        setFormError("");
+
+        try {
+            const payload = {
+                name,
+                email,
+                phone,
+                status: editingItem.status || "active"
+            };
+
+            await createCustomer(payload);
+
             setEditingItem(null);
             setFormError("");
-            return;
+
+            // Đặt lại bộ lọc và quay về trang đầu
+            handleReset();
+
+            // Tải lại danh sách từ database
+            setCustomerRefresh(prev => prev + 1);
+
+            showToast("Thêm khách hàng thành công!");
+
+        } catch (err) {
+            const errors = err.response?.data?.errors;
+
+            if (errors) {
+                const messages = Object.values(errors)
+                    .flat()
+                    .join(" ");
+
+                setFormError(messages);
+            } else {
+                setFormError(
+                    getApiErrorMessage(
+                        err,
+                        "Không thể thêm khách hàng."
+                    )
+                );
+            }
+        } finally {
+            setSubmitting(false);
         }
+
+        return;
+    }
+
+    // Giữ logic cập nhật tạm thời cho đến bước tiếp theo
+    const existingCustomers = getStore().customers;
+
+    if (
+        existingCustomers.some(
+            (c) => c.email.toLowerCase() === email
+                && c.id !== editingItem.id
+        )
+    ) {
+        setFormError("Email này đã được sử dụng!");
+        return;
+    }
+
+    if (
+        existingCustomers.some(
+            (c) => c.phone === phone
+                && c.id !== editingItem.id
+        )
+    ) {
+        setFormError("Số điện thoại này đã được sử dụng!");
+        return;
+    }
+
+    const customerData = {
+        ...editingItem,
+        name,
+        email,
+        phone
+    };
+
+    updateDataset("customers", (prev) =>
+        prev.map((c) =>
+            c.id === editingItem.id ? customerData : c
+        )
+    );
+
+    showToast("Cập nhật khách hàng thành công!");
+
+    setEditingItem(null);
+    setFormError("");
+
+    return;
+}
 
         // Người bán (API Laravel -> MySQL)
         setSubmitting(true);

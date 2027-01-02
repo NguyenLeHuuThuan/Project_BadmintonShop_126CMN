@@ -20,3 +20,12 @@ export async function getCustomerById(id, signal) {
 
     return response.data.data;
 }
+// Thêm khách hàng mới
+export async function createCustomer(data) {
+    const response = await apiClient.post(
+        "/admin/customers",
+        data
+    );
+
+    return response.data.data;
+}

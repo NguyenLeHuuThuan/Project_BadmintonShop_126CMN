@@ -87,4 +87,23 @@ public function getCustomers(
             ->where('role', UserRole::CUSTOMER->value)
             ->findOrFail($id);
     }
+        /**
+     * Thêm khách hàng mới.
+     */
+    public function createCustomer(array $data): User
+    {
+        $customer = User::create([
+            'name' => trim($data['name']),
+            'email' => strtolower(trim($data['email'])),
+            'phone' => trim($data['phone']),
+            'role' => UserRole::CUSTOMER->value,
+            'status' => ($data['status'] ?? 'active') === 'locked'
+                ? 'banned'
+                : 'active',
+            'password' => null,
+            'email_verified_at' => null,
+        ]);
+
+        return $this->getCustomerById($customer->id);
+    }
 }
