@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Http\Controllers\Api\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Services\Admin\AdminCustomerService;
+use App\Traits\ApiResponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class AdminCustomerController extends Controller
+{
+    use ApiResponse;
+
+    public function __construct(
+        private readonly AdminCustomerService $customerService,
+    ) {}
+
+    /**
+     * Lấy danh sách khách hàng
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $perPage = (int) ($validated['per_page'] ?? 10);
+
+        $customers = $this->customerService->getCustomers($perPage);
+
+        return $this->success([
+            'customers' => $customers->items(),
+            'meta' => [
+                'current_page' => $customers->currentPage(),
+                'per_page' => $customers->perPage(),
+                'last_page' => $customers->lastPage(),
+                'total' => $customers->total(),
+            ],
+        ], 'Lấy danh sách khách hàng thành công')
+            ->header('Cache-Control', 'no-store');
+    }
+}

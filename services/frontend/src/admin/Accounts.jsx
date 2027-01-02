@@ -9,7 +9,7 @@ import {
     StatusBadge,
     Toast,
 } from "./components";
-import mockCustomers from "./mockCustomers";
+import { getCustomers } from "../api/Admin/adminCustomerApi";
 import {
     approveAdminSellerRegistration,
     createAdminSeller,
@@ -91,6 +91,7 @@ const VIEW_META = {
 const STATUS_BADGE_MAP = {
     active: { value: "active", label: "Hoạt động" },
     locked: { value: "banned", label: "Đã khóa" },
+    inactive: { value: "PENDING", label: "Chưa kích hoạt" },
     pending: { value: "PENDING", label: "Chờ duyệt" },
     approved: { value: "active", label: "Đã duyệt" },
     rejected: { value: "rejected", label: "Từ chối" },
@@ -99,7 +100,7 @@ const STATUS_BADGE_MAP = {
 function getStore() {
     if (!globalThis[STORE_KEY]) {
         globalThis[STORE_KEY] = {
-            customers: [...mockCustomers],
+            customers: [],
             sellers: [],
             requests: [],
             stores: [],
@@ -233,8 +234,61 @@ export default function Accounts({ view }) {
         setErrorMsg("");
 
         if (view === "customers") {
-            setLoading(false);
-            return;
+            const controller = new AbortController();
+
+            async function loadCustomers() {
+                setLoading(true);
+
+                try {
+                    const data = await getCustomers({
+                        page: 1,
+                        per_page: 10
+                    }, controller.signal);
+
+                    if (controller.signal.aborted) return;
+
+                    const rows = data.customers.map(customer => ({
+                        id: customer.id,
+                        code: `KH${String(customer.id).padStart(3, "0")}`,
+                        name: customer.name,
+                        email: customer.email,
+                        phone: customer.phone ?? "",
+                        status: customer.status === "banned"
+                            ? "locked"
+                            : customer.status,
+                        createdAt: customer.created_at
+                            ? new Date(customer.created_at)
+                                .toLocaleDateString("vi-VN", {
+                                    day: "2-digit",
+                                    month: "2-digit",
+                                    year: "numeric"
+                                })
+                            : "—"
+                    }));
+
+                    updateDataset("customers", rows);
+                } catch (err) {
+                    if (!controller.signal.aborted) {
+                        updateDataset("customers", []);
+                        setErrorMsg(
+                            getApiErrorMessage(
+                                err,
+                                "Không thể tải danh sách khách hàng."
+                            )
+                        );
+                    }
+                } finally {
+                    if (!controller.signal.aborted) {
+                        setLoading(false);
+                    }
+                }
+            }
+
+            loadCustomers();
+
+            return () => {
+                controller.abort();
+            };
         }
 
         const store = getStore();

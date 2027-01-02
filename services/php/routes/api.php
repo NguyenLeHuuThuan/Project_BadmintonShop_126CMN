@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\Admin\StoreController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\Admin\AdminDashboardController;
+use App\Http\Controllers\Api\Admin\AdminCustomerController;
 
 // Health check API
 Route::get('/health', function () {
@@ -56,6 +57,8 @@ Route::middleware(['auth:sanctum', 'role:admin'])
         Route::get('/dashboard/monthly-orders', [AdminDashboardController::class, 'monthlyOrders']);
         // Thống kê trạng thái đơn hàng
         Route::get('/dashboard/order-status', [AdminDashboardController::class, 'orderStatus']);
+        // Quản lý khách hàng
+        Route::get('/customers', [AdminCustomerController::class, 'index']);
         // Sản phẩm: xem/tìm kiếm/lọc & ẩn/hiện
         Route::get('/products', [AdminProductController::class, 'index']);
         Route::patch('/products/{product}/visibility', [AdminProductController::class, 'updateVisibility']);
