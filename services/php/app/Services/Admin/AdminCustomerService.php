@@ -5,6 +5,7 @@ namespace App\Services\Admin;
 use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Validation\ValidationException;
 
 class AdminCustomerService
 {
@@ -132,6 +133,37 @@ public function getCustomers(
                 ? 'banned'
                 : 'active';
         }
+
+        $customer->save();
+
+        return $this->getCustomerById($customer->id);
+    }
+        /**
+     * Khóa hoặc mở khóa tài khoản khách hàng.
+     */
+    public function updateCustomerStatus(
+        int $id,
+        string $status
+    ): User {
+        $customer = User::query()
+            ->where('role', UserRole::CUSTOMER->value)
+            ->findOrFail($id);
+
+        // Không tự ý kích hoạt tài khoản chưa kích hoạt
+        if ($customer->status === 'inactive') {
+            throw ValidationException::withMessages([
+                'status' => 'Tài khoản chưa được kích hoạt.',
+            ]);
+        }
+
+        // Chuyển đổi trạng thái từ giao diện sang database
+        $customer->status = match ($status) {
+            'locked' => 'banned',
+            'active' => 'active',
+            default => throw ValidationException::withMessages([
+                'status' => 'Trạng thái không hợp lệ.',
+            ]),
+        };
 
         $customer->save();
 

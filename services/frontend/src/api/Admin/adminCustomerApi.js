@@ -38,3 +38,12 @@ export async function updateCustomer(id, data) {
 
     return response.data.data;
 }
+// Khóa hoặc mở khóa tài khoản khách hàng
+export async function updateCustomerStatus(id, status) {
+    const response = await apiClient.patch(
+        `/admin/customers/${id}/status`,
+        { status }
+    );
+
+    return response.data.data;
+}

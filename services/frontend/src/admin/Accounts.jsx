@@ -9,7 +9,7 @@ import {
     StatusBadge,
     Toast,
 } from "./components";
-import { getCustomers, getCustomerById, createCustomer, updateCustomer } from "../api/Admin/adminCustomerApi";
+import { getCustomers, getCustomerById, createCustomer, updateCustomer, updateCustomerStatus } from "../api/Admin/adminCustomerApi";
 import {
     approveAdminSellerRegistration,
     createAdminSeller,
@@ -703,14 +703,50 @@ if (view === "customers") {
         const nextStatus = row.status === "active" ? "locked" : "active";
 
         if (view === "customers") {
-            updateDataset("customers", (prev) =>
-                prev.map((item) =>
-                    item.id === row.id ? { ...item, status: nextStatus } : item
-                )
-            );
-            showToast(`Đã cập nhật trạng thái cho mã ${row.id}`);
+        if (busyId !== null) return;
+
+        if (!["active", "locked"].includes(row.status)) {
+            showToast("Không thể thay đổi trạng thái tài khoản này.", true);
             return;
         }
+
+        setBusyId(row.id);
+
+        try {
+            await updateCustomerStatus(row.id, nextStatus);
+
+        // Quay lại trang trước nếu trang hiện tại hết dữ liệu
+        // sau khi thay đổi trạng thái trong lúc đang lọc
+            if (
+                filters.customers.status !== "all" &&
+                filteredRows.length === 1 &&
+                customerPage > 1
+            ) {
+                setCustomerPage(prev => Math.max(1, prev - 1));
+            }
+
+            // Tải lại danh sách từ database
+            setCustomerRefresh(prev => prev + 1);
+
+            showToast(
+                nextStatus === "locked"
+                    ? "Khóa tài khoản khách hàng thành công!"
+                    : "Mở khóa tài khoản khách hàng thành công!"
+            );
+        } catch (err) {
+            showToast(
+                getApiErrorMessage(
+                    err,
+                    "Không thể cập nhật trạng thái khách hàng."
+                ),
+                true
+            );
+        } finally {
+            setBusyId(null);
+        }
+
+        return;
+    }
 
         if (busyId !== null) return;
         setBusyId(row.id);

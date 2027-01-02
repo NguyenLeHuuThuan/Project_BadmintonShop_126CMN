@@ -98,4 +98,32 @@ public function index(Request $request): JsonResponse
             'Cập nhật thông tin khách hàng thành công'
         )->header('Cache-Control', 'no-store');
     }
+        /**
+     * Khóa hoặc mở khóa tài khoản khách hàng.
+     */
+    public function updateStatus(
+        Request $request,
+        int $id
+    ): JsonResponse {
+        $validated = $request->validate([
+            'status' => ['required', 'string', 'in:active,locked'],
+        ], [
+            'status.required' => 'Vui lòng chọn trạng thái.',
+            'status.in' => 'Trạng thái không hợp lệ.',
+        ]);
+
+        $customer = $this->customerService->updateCustomerStatus(
+            $id,
+            $validated['status']
+        );
+
+        $message = $validated['status'] === 'locked'
+            ? 'Khóa tài khoản khách hàng thành công'
+            : 'Mở khóa tài khoản khách hàng thành công';
+
+        return $this->success(
+            $customer,
+            $message
+        )->header('Cache-Control', 'no-store');
+    }
 }
