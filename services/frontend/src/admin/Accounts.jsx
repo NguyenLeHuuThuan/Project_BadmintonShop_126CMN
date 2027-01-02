@@ -9,7 +9,7 @@ import {
     StatusBadge,
     Toast,
 } from "./components";
-import mockCustomers from "./mockCustomers";
+import { getCustomers, getCustomerById, createCustomer, updateCustomer, updateCustomerStatus, deleteCustomer } from "../api/Admin/adminCustomerApi";
 import {
     approveAdminSellerRegistration,
     createAdminSeller,
@@ -91,6 +91,7 @@ const VIEW_META = {
 const STATUS_BADGE_MAP = {
     active: { value: "active", label: "Hoạt động" },
     locked: { value: "banned", label: "Đã khóa" },
+    inactive: { value: "PENDING", label: "Chưa kích hoạt" },
     pending: { value: "PENDING", label: "Chờ duyệt" },
     approved: { value: "active", label: "Đã duyệt" },
     rejected: { value: "rejected", label: "Từ chối" },
@@ -99,7 +100,7 @@ const STATUS_BADGE_MAP = {
 function getStore() {
     if (!globalThis[STORE_KEY]) {
         globalThis[STORE_KEY] = {
-            customers: [...mockCustomers],
+            customers: [],
             sellers: [],
             requests: [],
             stores: [],
@@ -175,6 +176,17 @@ export default function Accounts({ view }) {
     }));
 
     const [loading, setLoading] = useState(false);
+    // Phân trang danh sách khách hàng
+    const [customerPage, setCustomerPage] = useState(1);
+    const [customerPageSize, setCustomerPageSize] = useState(10);
+    const [customerRefresh, setCustomerRefresh] = useState(0);
+
+    const [customerMeta, setCustomerMeta] = useState({
+        current_page: 1,
+        per_page: 10,
+        last_page: 1,
+        total: 0
+    });
     const [errorMsg, setErrorMsg] = useState("");
     const [busyId, setBusyId] = useState(null);
 
@@ -198,6 +210,13 @@ export default function Accounts({ view }) {
 
     const [toast, setToast] = useState({ message: "", error: false });
     const toastTimerRef = useRef(null);
+    const customerDetailRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            customerDetailRef.current?.abort();
+        };
+    }, [view]);
 
     const showToast = useCallback((message, error = false) => {
         setToast({ message, error });
@@ -233,8 +252,67 @@ export default function Accounts({ view }) {
         setErrorMsg("");
 
         if (view === "customers") {
-            setLoading(false);
-            return;
+            const controller = new AbortController();
+
+            async function loadCustomers() {
+                setLoading(true);
+
+                try {
+                    const data = await getCustomers({
+                    page: customerPage,
+                    per_page: customerPageSize,
+                    search: filters.customers.search.trim(),
+                    status: filters.customers.status
+                }, controller.signal);
+
+                    if (controller.signal.aborted) return;
+
+                    const rows = data.customers.map(customer => ({
+                        id: customer.id,
+                        code: `KH${String(customer.id).padStart(3, "0")}`,
+                        name: customer.name,
+                        email: customer.email,
+                        phone: customer.phone ?? "",
+                        status: customer.status === "banned"
+                            ? "locked"
+                            : customer.status,
+                        createdAt: customer.created_at
+                            ? new Date(customer.created_at)
+                                .toLocaleDateString("vi-VN", {
+                                    day: "2-digit",
+                                    month: "2-digit",
+                                    year: "numeric"
+                                })
+                            : "—"
+                    }));
+
+                    updateDataset("customers", rows);
+                    setCustomerMeta(data.meta);
+                } catch (err) {
+                    if (!controller.signal.aborted) {
+                        updateDataset("customers", []);
+                        setErrorMsg(
+                            getApiErrorMessage(
+                                err,
+                                "Không thể tải danh sách khách hàng."
+                            )
+                        );
+                    }
+                } finally {
+                    if (!controller.signal.aborted) {
+                        setLoading(false);
+                    }
+                }
+            }
+
+            const timer = setTimeout(() => {
+            loadCustomers();
+                }, 350);
+
+                return () => {
+                    clearTimeout(timer);
+                    controller.abort();
+                };
         }
 
         const store = getStore();
@@ -279,27 +357,67 @@ export default function Accounts({ view }) {
         return () => {
             cancelled = true;
         };
-    }, [view, meta.title, updateDataset]);
+    }, [
+    view,
+    meta.title,
+    updateDataset,
+    customerPage,
+    customerPageSize,
+    filters.customers.search,
+    filters.customers.status,
+    customerRefresh
+]);
 
     const currentRows = datasets[meta.sourceKey];
     const activeFilter = filters[view] || { search: "", status: "all" };
 
     const updateFilter = (field, value) => {
-        const store = getStore();
-        const nextViewFilter = { ...store.filters[view], [field]: value };
-        store.filters[view] = nextViewFilter;
-        setFilters((prev) => ({ ...prev, [view]: nextViewFilter }));
+    const store = getStore();
+
+    const nextViewFilter = {
+        ...store.filters[view],
+        [field]: value
     };
+
+    store.filters[view] = nextViewFilter;
+
+    setFilters((prev) => ({
+        ...prev,
+        [view]: nextViewFilter
+    }));
+
+    if (view === "customers") {
+        setCustomerPage(1);
+    }
+};
 
     const handleReset = () => {
-        const store = getStore();
-        const emptyFilter = { search: "", status: "all" };
-        store.filters[view] = emptyFilter;
-        setFilters((prev) => ({ ...prev, [view]: emptyFilter }));
+    const store = getStore();
+
+    const emptyFilter = {
+        search: "",
+        status: "all"
     };
 
+    store.filters[view] = emptyFilter;
+
+    setFilters((prev) => ({
+        ...prev,
+        [view]: emptyFilter
+    }));
+
+    if (view === "customers") {
+        setCustomerPage(1);
+    }
+};
+
     const filteredRows = useMemo(() => {
-        const needle = normalizeText(activeFilter.search);
+    // Khách hàng đã được tìm kiếm và lọc từ Backend
+    if (view === "customers") {
+        return currentRows;
+    }
+
+    const needle = normalizeText(activeFilter.search);
         return currentRows.filter((row) => {
             if (activeFilter.status !== "all" && row.status !== activeFilter.status) {
                 return false;
@@ -317,7 +435,7 @@ export default function Accounts({ view }) {
                 .filter(Boolean)
                 .some((field) => normalizeText(field).includes(needle));
         });
-    }, [currentRows, activeFilter.search, activeFilter.status]);
+    }, [view, currentRows, activeFilter.search, activeFilter.status]);
 
     const columns = useMemo(() => {
         const cols = [meta.codeHeader, meta.nameHeader];
@@ -329,6 +447,7 @@ export default function Accounts({ view }) {
 
     // ---------- Khách hàng (giữ mock cũ) ----------
     const handleAddCustomer = () => {
+        customerDetailRef.current?.abort();
         setFormError("");
         setEditingItem({
             id: null,
@@ -355,19 +474,70 @@ export default function Accounts({ view }) {
 
     const handleOpenEdit = async (row) => {
         setFormError("");
-        setEditingItem({ ...row, password: "" });
 
-        if (view === "sellers") {
+        // Xem chi tiết khách hàng từ database
+        if (view === "customers") {
+            customerDetailRef.current?.abort();
+
+            const controller = new AbortController();
+            customerDetailRef.current = controller;
+
             try {
-                const res = await getAdminSeller(row.id);
-                if (res.data?.data) {
-                    setEditingItem({ ...res.data.data, password: "" });
+                const customer = await getCustomerById(
+                    row.id,
+                    controller.signal
+                );
+
+                if (controller.signal.aborted) return;
+
+                setEditingItem({
+                    ...customer,
+                    code: `KH${String(customer.id).padStart(3, "0")}`,
+                    phone: customer.phone ?? "",
+                    address: customer.address ?? "",
+                    birthday: customer.birthday ?? "",
+                    gender: customer.gender ?? "",
+                    status: customer.status === "banned"
+                        ? "locked"
+                        : customer.status,
+                    createdAt: customer.created_at
+                        ? new Date(customer.created_at)
+                            .toLocaleDateString("vi-VN")
+                        : "—"
+                });
+            } catch (err) {
+                if (!controller.signal.aborted) {
+                    showToast(
+                        getApiErrorMessage(
+                            err,
+                            "Không thể tải thông tin khách hàng."
+                        ),
+                        true
+                    );
                 }
-            } catch {
-                // Giữ dữ liệu hiện có trong dòng nếu request chi tiết lỗi
             }
+
+            return;
         }
-    };
+
+    // Giữ nguyên logic người bán
+    setEditingItem({ ...row, password: "" });
+
+    if (view === "sellers") {
+        try {
+            const res = await getAdminSeller(row.id);
+
+            if (res.data?.data) {
+                setEditingItem({
+                    ...res.data.data,
+                    password: ""
+                });
+            }
+        } catch {
+            // Giữ dữ liệu hiện có nếu request chi tiết lỗi
+        }
+    }
+};
 
     const handleSaveForm = async (e) => {
         e.preventDefault();
@@ -387,49 +557,109 @@ export default function Accounts({ view }) {
         }
 
         // Mock Khách hàng giữ nguyên
-        if (view === "customers") {
-            const existingCustomers = getStore().customers;
-            if (
-                existingCustomers.some(
-                    (c) => c.email.toLowerCase() === email && c.id !== editingItem.id
-                )
-            ) {
-                setFormError("Email này đã được sử dụng!");
-                return;
-            }
-            if (
-                existingCustomers.some(
-                    (c) => c.phone === phone && c.id !== editingItem.id
-                )
-            ) {
-                setFormError("Số điện thoại này đã được sử dụng!");
-                return;
-            }
+        // Quản lý khách hàng
+if (view === "customers") {
 
-            const customerData = { ...editingItem, name, email, phone };
-            if (editingItem.id === null) {
-                const maxId = existingCustomers.reduce((max, c) => {
-                    const num = Number(String(c.id).replace(/^KH/i, ""));
-                    return Number.isFinite(num) ? Math.max(max, num) : max;
-                }, 0);
-                const newCustomer = {
-                    ...customerData,
-                    id: `KH${String(maxId + 1).padStart(3, "0")}`,
-                };
-                updateDataset("customers", (prev) => [newCustomer, ...prev]);
-                handleReset();
-                showToast("Thêm khách hàng thành công!");
-            } else {
-                updateDataset("customers", (prev) =>
-                    prev.map((c) => (c.id === editingItem.id ? customerData : c))
-                );
-                showToast("Cập nhật khách hàng thành công!");
-            }
+    // Thêm khách hàng vào database
+    if (editingItem.id === null) {
+        setSubmitting(true);
+        setFormError("");
+
+        try {
+            const payload = {
+                name,
+                email,
+                phone,
+                status: editingItem.status || "active"
+            };
+
+            await createCustomer(payload);
+
             setEditingItem(null);
             setFormError("");
-            return;
+
+            // Đặt lại bộ lọc và quay về trang đầu
+            handleReset();
+
+            // Tải lại danh sách từ database
+            setCustomerRefresh(prev => prev + 1);
+
+            showToast("Thêm khách hàng thành công!");
+
+        } catch (err) {
+            const errors = err.response?.data?.errors;
+
+            if (errors) {
+                const messages = Object.values(errors)
+                    .flat()
+                    .join(" ");
+
+                setFormError(messages);
+            } else {
+                setFormError(
+                    getApiErrorMessage(
+                        err,
+                        "Không thể thêm khách hàng."
+                    )
+                );
+            }
+        } finally {
+            setSubmitting(false);
         }
 
+        return;
+    }
+
+    // Giữ logic cập nhật tạm thời cho đến bước tiếp theo
+        // Cập nhật khách hàng vào database
+    setSubmitting(true);
+    setFormError("");
+
+    try {
+        const payload = {
+            name,
+            email,
+            phone
+        };
+
+        if (["active", "locked"].includes(editingItem.status)) {
+            payload.status = editingItem.status;
+        }
+
+        await updateCustomer(editingItem.id, payload);
+
+        // Đóng form sau khi cập nhật thành công
+        setEditingItem(null);
+        setFormError("");
+
+        // Tải lại danh sách khách hàng từ database
+        setCustomerRefresh(prev => prev + 1);
+
+        showToast("Cập nhật khách hàng thành công!");
+
+    } catch (err) {
+        const errors = err.response?.data?.errors;
+
+        if (errors) {
+            const messages = Object.values(errors)
+                .flat()
+                .join(" ");
+
+            setFormError(messages);
+        } else {
+            setFormError(
+                getApiErrorMessage(
+                    err,
+                    "Không thể cập nhật thông tin khách hàng."
+                )
+            );
+        }
+    } finally {
+        setSubmitting(false);
+    }
+
+    return;
+}
         // Người bán (API Laravel -> MySQL)
         setSubmitting(true);
         setFormError("");
@@ -473,14 +703,50 @@ export default function Accounts({ view }) {
         const nextStatus = row.status === "active" ? "locked" : "active";
 
         if (view === "customers") {
-            updateDataset("customers", (prev) =>
-                prev.map((item) =>
-                    item.id === row.id ? { ...item, status: nextStatus } : item
-                )
-            );
-            showToast(`Đã cập nhật trạng thái cho mã ${row.id}`);
+        if (busyId !== null) return;
+
+        if (!["active", "locked"].includes(row.status)) {
+            showToast("Không thể thay đổi trạng thái tài khoản này.", true);
             return;
         }
+
+        setBusyId(row.id);
+
+        try {
+            await updateCustomerStatus(row.id, nextStatus);
+
+        // Quay lại trang trước nếu trang hiện tại hết dữ liệu
+        // sau khi thay đổi trạng thái trong lúc đang lọc
+            if (
+                filters.customers.status !== "all" &&
+                filteredRows.length === 1 &&
+                customerPage > 1
+            ) {
+                setCustomerPage(prev => Math.max(1, prev - 1));
+            }
+
+            // Tải lại danh sách từ database
+            setCustomerRefresh(prev => prev + 1);
+
+            showToast(
+                nextStatus === "locked"
+                    ? "Khóa tài khoản khách hàng thành công!"
+                    : "Mở khóa tài khoản khách hàng thành công!"
+            );
+        } catch (err) {
+            showToast(
+                getApiErrorMessage(
+                    err,
+                    "Không thể cập nhật trạng thái khách hàng."
+                ),
+                true
+            );
+        } finally {
+            setBusyId(null);
+        }
+
+        return;
+    }
 
         if (busyId !== null) return;
         setBusyId(row.id);
@@ -505,7 +771,37 @@ export default function Accounts({ view }) {
             setBusyId(null);
         }
     };
+    // Xác nhận xóa mềm khách hàng
+const handleConfirmDeleteCustomer = async () => {
+    if (view !== "customers" || !deleteTarget || deleting) return;
 
+    setDeleting(true);
+    setDeleteError("");
+
+    try {
+        const result = await deleteCustomer(deleteTarget.id);
+
+        setDeleteTarget(null);
+
+        // Quay lại trang trước nếu xóa dòng cuối cùng
+        if (filteredRows.length === 1 && customerPage > 1) {
+            setCustomerPage(prev => Math.max(1, prev - 1));
+        }
+
+        // Tải lại danh sách từ database
+        setCustomerRefresh(prev => prev + 1);
+
+        showToast(result.message || "Xóa khách hàng thành công!");
+    } catch (err) {
+        setDeleteError(
+            err.response?.status === 404
+                ? "Khách hàng không tồn tại hoặc đã bị xóa."
+                : getApiErrorMessage(err, "Không thể xóa khách hàng.")
+        );
+    } finally {
+        setDeleting(false);
+    }
+};
     const handleConfirmDeleteSeller = async () => {
         if (!deleteTarget || deleting) return;
         setDeleting(true);
@@ -666,7 +962,7 @@ export default function Accounts({ view }) {
                 <div className="card-title">
                     <h2>
                         Danh sách {meta.title.toLocaleLowerCase("vi")}
-                        <span className="count">{filteredRows.length}</span>
+                        <span className="count">{view === "customers"? customerMeta.total: filteredRows.length}</span>
                     </h2>
                 </div>
 
@@ -807,6 +1103,22 @@ export default function Accounts({ view }) {
                                                 >
                                                     {row.status === "active" ? "Khóa" : "Mở khóa"}
                                                 </button>
+                                                {view === "customers" && (
+                                                <button
+                                                    type="button"
+                                                    className="icon-btn"
+                                                    title="Xóa khách hàng"
+                                                    aria-label={`Xóa ${row.name}`}
+                                                    style={{ color: "#dc2626" }}
+                                                    disabled={deleting || busyId !== null}
+                                                    onClick={() => {
+                                                        setDeleteError("");
+                                                        setDeleteTarget(row);
+                                                    }}
+                                                >
+                                                    <Icon>delete</Icon>
+                                                </button>
+                                            )}
                                                 {view === "sellers" && (
                                                     <button
                                                         type="button"
@@ -829,11 +1141,93 @@ export default function Accounts({ view }) {
                         ))
                     )}
                 </DataTable>
+                {view === "customers" && !errorMsg && (
+                    <footer className="pager">
+                        <span>
+                            Hiển thị{" "}
+                            {customerMeta.total === 0
+                                ? 0
+                                : (customerMeta.current_page - 1)
+                                    * customerMeta.per_page + 1}
+                            {" - "}
+                            {Math.min(
+                                customerMeta.current_page * customerMeta.per_page,
+                                customerMeta.total
+                            )}
+                            {" / "}
+                            {customerMeta.total} khách hàng
+                        </span>
+
+                        <label
+                            style={{
+                                display: "flex",
+                                alignItems: "center",
+                                flexDirection: "row",
+                                gap: "10px",
+                                margin: 0,
+                                whiteSpace: "nowrap"
+                            }}
+                        >
+                            Số dòng:
+                            <select
+                                value={customerPageSize}
+                                disabled={loading}
+                                style={{
+                                    width: "75px",
+                                    height: "40px",
+                                    margin: 0,
+                                    padding: "0 10px"
+                                }}
+                                onChange={(e) => {
+                                    setCustomerPageSize(Number(e.target.value));
+                                    setCustomerPage(1);
+                                }}
+                            >
+                                {[1, 2, 3, 4, 5, 10, 15, 20, 50].map(size => (
+                                    <option key={size} value={size}>
+                                        {size}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+
+                        <button
+                            type="button"
+                            className="btn"
+                            disabled={customerPage <= 1 || loading}
+                            onClick={() => setCustomerPage(prev => prev - 1)}
+                        >
+                            <Icon>chevron_left</Icon>
+                            Trước
+                        </button>
+
+                        <b>
+                            {customerMeta.current_page} / {customerMeta.last_page}
+                        </b>
+
+                        <button
+                            type="button"
+                            className="btn"
+                            disabled={
+                                customerPage >= customerMeta.last_page || loading
+                            }
+                            onClick={() => setCustomerPage(prev => prev + 1)}
+                        >
+                            Sau
+                            <Icon>chevron_right</Icon>
+                        </button>
+                    </footer>
+                )}
             </section>
 
             {/* Modal Thêm / Sửa Khách hàng hoặc Người bán */}
             {editingItem && (view === "customers" || view === "sellers") && (
                 <Dialog
+                variant={
+                    view === "customers" && editingItem.id != null
+                        ? "customer-detail"
+                        : undefined
+                }
                     title={
                         editingItem.id === null
                             ? view === "customers"
@@ -849,6 +1243,18 @@ export default function Accounts({ view }) {
                     }}
                 >
                     <form onSubmit={handleSaveForm} style={{ display: "grid", gap: 14 }}>
+                        <div
+    style={
+        view === "customers" && editingItem.id != null
+            ? {
+                display: "grid",
+                gridTemplateColumns:
+                    "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
+                gap: 14
+            }
+            : { display: "contents" }
+    }
+>
                         <label>
                             Họ tên *
                             <input
@@ -897,7 +1303,77 @@ export default function Accounts({ view }) {
                                 <option value="locked">Đã khóa</option>
                             </select>
                         </label>
+                        </div>
+                        {/* Thông tin chi tiết khách hàng */}
+                        {view === "customers" && editingItem.id != null && (
+                            <div
+                                style={{
+                                    display: "grid",
+                                    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                                    gap: 14,
+                                    padding: 16,
+                                    backgroundColor: "#f8fafc",
+                                    border: "1px solid #e2e8f0",
+                                    borderRadius: 12,
+                                    fontSize: 14,
+                                    overflowWrap: "anywhere"
+                                }}
+                            >
+                                <strong
+                                    style={{
+                                        gridColumn: "1 / -1",
+                                        fontSize: 16,
+                                        color: "#172b4d"
+                                    }}
+                                >
+                                    Thông tin bổ sung
+                                </strong>
 
+                                <div>
+                                    <strong>Tên đăng nhập</strong>
+                                    <div style={{ marginTop: 5 }}>
+                                        {editingItem.username || "Chưa cập nhật"}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <strong>Ngày đăng ký</strong>
+                                    <div style={{ marginTop: 5 }}>
+                                        {editingItem.createdAt || "Chưa cập nhật"}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <strong>Ngày sinh</strong>
+                                    <div style={{ marginTop: 5 }}>
+                                        {editingItem.birthday
+                                            ? new Date(editingItem.birthday)
+                                                .toLocaleDateString("vi-VN")
+                                            : "Chưa cập nhật"}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <strong>Giới tính</strong>
+                                    <div style={{ marginTop: 5 }}>
+                                        {editingItem.gender === "male"
+                                            ? "Nam"
+                                            : editingItem.gender === "female"
+                                            ? "Nữ"
+                                            : editingItem.gender === "other"
+                                            ? "Khác"
+                                            : "Chưa cập nhật"}
+                                    </div>
+                                </div>
+
+                                <div style={{ gridColumn: "1 / -1" }}>
+                                    <strong>Địa chỉ</strong>
+                                    <div style={{ marginTop: 5 }}>
+                                        {editingItem.address || "Chưa cập nhật"}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                         {view === "sellers" && editingItem.id === null && (
                             <label>
                                 Mật khẩu (tối thiểu 8 ký tự, để trống sẽ tự tạo)
@@ -945,9 +1421,33 @@ export default function Accounts({ view }) {
                     </form>
                 </Dialog>
             )}
-
+            {/* Modal xác nhận xóa khách hàng */}
+{view === "customers" && deleteTarget && (
+    <ConfirmModal
+        title="Xóa khách hàng?"
+        confirmLabel="Xóa"
+        danger
+        busy={deleting}
+        error={deleteError}
+        onClose={() => {
+            if (!deleting) {
+                setDeleteError("");
+                setDeleteTarget(null);
+            }
+        }}
+        onConfirm={handleConfirmDeleteCustomer}
+    >
+        Bạn có chắc chắn muốn xóa khách hàng{" "}
+        <strong>{deleteTarget.name}</strong>{" "}
+        ({deleteTarget.code})?
+        <br />
+        <br />
+        Tài khoản sẽ được ẩn khỏi danh sách khách hàng.
+        Dữ liệu và lịch sử giao dịch vẫn được lưu giữ.
+    </ConfirmModal>
+)}
             {/* Modal Xóa Người bán */}
-            {deleteTarget && (
+            {view === "sellers" && deleteTarget && (
                 <ConfirmModal
                     title="Xóa người bán?"
                     confirmLabel="Xóa"

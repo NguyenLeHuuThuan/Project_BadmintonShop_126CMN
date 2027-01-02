@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\Admin\StoreController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\Admin\AdminDashboardController;
+use App\Http\Controllers\Api\Admin\AdminCustomerController;
 
 // Health check API
 Route::get('/health', function () {
@@ -56,6 +57,22 @@ Route::middleware(['auth:sanctum', 'role:admin'])
         Route::get('/dashboard/monthly-orders', [AdminDashboardController::class, 'monthlyOrders']);
         // Thống kê trạng thái đơn hàng
         Route::get('/dashboard/order-status', [AdminDashboardController::class, 'orderStatus']);
+        // Quản lý khách hàng
+        Route::get('/customers', [AdminCustomerController::class, 'index']);
+        // Thêm khách hàng
+        Route::post('/customers', [AdminCustomerController::class, 'store']);
+        // Xem chi tiết khách hàng
+        Route::get('/customers/{id}', [AdminCustomerController::class, 'show'])
+            ->whereNumber('id');
+        // Cập nhật thông tin khách hàng
+        Route::put('/customers/{id}', [AdminCustomerController::class, 'update'])
+            ->whereNumber('id');
+            // Khóa và mở khóa tài khoản khách hàng
+        Route::patch('/customers/{id}/status', [AdminCustomerController::class, 'updateStatus'])
+            ->whereNumber('id');
+        // Xóa mềm tài khoản khách hàng
+        Route::delete('/customers/{id}', [AdminCustomerController::class, 'destroy'])
+            ->whereNumber('id');
         // Sản phẩm: xem/tìm kiếm/lọc & ẩn/hiện
         Route::get('/products', [AdminProductController::class, 'index']);
         Route::patch('/products/{product}/visibility', [AdminProductController::class, 'updateVisibility']);
