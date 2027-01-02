@@ -19,26 +19,37 @@ class AdminCustomerController extends Controller
     /**
      * Lấy danh sách khách hàng
      */
-    public function index(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'page' => ['sometimes', 'integer', 'min:1'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-        ]);
+    /**
+ * Lấy danh sách, tìm kiếm và lọc khách hàng
+ */
+public function index(Request $request): JsonResponse
+{
+    $validated = $request->validate([
+        'page' => ['sometimes', 'integer', 'min:1'],
+        'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+        'search' => ['nullable', 'string', 'max:100'],
+        'status' => ['nullable', 'in:all,active,locked,inactive'],
+    ]);
 
-        $perPage = (int) ($validated['per_page'] ?? 10);
+    $perPage = (int) ($validated['per_page'] ?? 10);
+    $search = $validated['search'] ?? null;
+    $status = $validated['status'] ?? null;
 
-        $customers = $this->customerService->getCustomers($perPage);
+    $customers = $this->customerService->getCustomers(
+        $perPage,
+        $search,
+        $status
+    );
 
-        return $this->success([
-            'customers' => $customers->items(),
-            'meta' => [
-                'current_page' => $customers->currentPage(),
-                'per_page' => $customers->perPage(),
-                'last_page' => $customers->lastPage(),
-                'total' => $customers->total(),
-            ],
-        ], 'Lấy danh sách khách hàng thành công')
-            ->header('Cache-Control', 'no-store');
-    }
+    return $this->success([
+        'customers' => $customers->items(),
+        'meta' => [
+            'current_page' => $customers->currentPage(),
+            'per_page' => $customers->perPage(),
+            'last_page' => $customers->lastPage(),
+            'total' => $customers->total(),
+        ],
+    ], 'Lấy danh sách khách hàng thành công')
+        ->header('Cache-Control', 'no-store');
+}
 }

@@ -252,7 +252,9 @@ export default function Accounts({ view }) {
                 try {
                     const data = await getCustomers({
                     page: customerPage,
-                    per_page: customerPageSize
+                    per_page: customerPageSize,
+                    search: filters.customers.search.trim(),
+                    status: filters.customers.status
                 }, controller.signal);
 
                     if (controller.signal.aborted) return;
@@ -295,11 +297,14 @@ export default function Accounts({ view }) {
                 }
             }
 
+            const timer = setTimeout(() => {
             loadCustomers();
+                }, 350);
 
-            return () => {
-                controller.abort();
-            };
+                return () => {
+                    clearTimeout(timer);
+                    controller.abort();
+                };
         }
 
         const store = getStore();
@@ -344,27 +349,66 @@ export default function Accounts({ view }) {
         return () => {
             cancelled = true;
         };
-    }, [view, meta.title, updateDataset, customerPage, customerPageSize]);
+    }, [
+        view,
+        meta.title,
+        updateDataset,
+        customerPage,
+        customerPageSize,
+        filters.customers.search,
+        filters.customers.status
+    ]);
 
     const currentRows = datasets[meta.sourceKey];
     const activeFilter = filters[view] || { search: "", status: "all" };
 
     const updateFilter = (field, value) => {
-        const store = getStore();
-        const nextViewFilter = { ...store.filters[view], [field]: value };
-        store.filters[view] = nextViewFilter;
-        setFilters((prev) => ({ ...prev, [view]: nextViewFilter }));
+    const store = getStore();
+
+    const nextViewFilter = {
+        ...store.filters[view],
+        [field]: value
     };
+
+    store.filters[view] = nextViewFilter;
+
+    setFilters((prev) => ({
+        ...prev,
+        [view]: nextViewFilter
+    }));
+
+    if (view === "customers") {
+        setCustomerPage(1);
+    }
+};
 
     const handleReset = () => {
-        const store = getStore();
-        const emptyFilter = { search: "", status: "all" };
-        store.filters[view] = emptyFilter;
-        setFilters((prev) => ({ ...prev, [view]: emptyFilter }));
+    const store = getStore();
+
+    const emptyFilter = {
+        search: "",
+        status: "all"
     };
 
+    store.filters[view] = emptyFilter;
+
+    setFilters((prev) => ({
+        ...prev,
+        [view]: emptyFilter
+    }));
+
+    if (view === "customers") {
+        setCustomerPage(1);
+    }
+};
+
     const filteredRows = useMemo(() => {
-        const needle = normalizeText(activeFilter.search);
+    // Khách hàng đã được tìm kiếm và lọc từ Backend
+    if (view === "customers") {
+        return currentRows;
+    }
+
+    const needle = normalizeText(activeFilter.search);
         return currentRows.filter((row) => {
             if (activeFilter.status !== "all" && row.status !== activeFilter.status) {
                 return false;
@@ -382,7 +426,7 @@ export default function Accounts({ view }) {
                 .filter(Boolean)
                 .some((field) => normalizeText(field).includes(needle));
         });
-    }, [currentRows, activeFilter.search, activeFilter.status]);
+    }, [view, currentRows, activeFilter.search, activeFilter.status]);
 
     const columns = useMemo(() => {
         const cols = [meta.codeHeader, meta.nameHeader];

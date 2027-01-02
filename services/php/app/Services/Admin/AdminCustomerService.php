@@ -11,20 +11,57 @@ class AdminCustomerService
     /**
      * Lấy danh sách khách hàng
      */
-    public function getCustomers(int $perPage = 10): LengthAwarePaginator
-    {
-        return User::query()
-            ->select([
-                'id',
-                'name',
-                'email',
-                'phone',
-                'status',
-                'created_at',
-            ])
-            ->where('role', UserRole::CUSTOMER->value)
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate($perPage);
+    /**
+ * Lấy danh sách, tìm kiếm và lọc khách hàng.
+ */
+public function getCustomers(
+    int $perPage = 10,
+    ?string $search = null,
+    ?string $status = null
+): LengthAwarePaginator
+{
+    $keyword = trim($search ?? '');
+
+    $query = User::query()
+        ->select([
+            'id',
+            'name',
+            'email',
+            'phone',
+            'status',
+            'created_at',
+        ])
+        ->where('role', UserRole::CUSTOMER->value);
+
+    // Tìm kiếm khách hàng
+    if ($keyword !== '') {
+        $query->where(function ($query) use ($keyword) {
+            $pattern = '%' . addcslashes($keyword, '\\%_') . '%';
+
+            $query->where('name', 'like', $pattern)
+                ->orWhere('email', 'like', $pattern)
+                ->orWhere('phone', 'like', $pattern);
+
+            // Tìm theo mã KH003 hoặc ID 3
+            if (preg_match('/^(?:KH)?([0-9]+)$/i', $keyword, $matches)) {
+                $query->orWhere('id', (int) $matches[1]);
+            }
+        });
     }
+
+    // Lọc trạng thái tài khoản
+    if ($status !== null && $status !== '' && $status !== 'all') {
+        $databaseStatus = $status === 'locked'
+            ? 'banned'
+            : $status;
+
+        $query->where('status', $databaseStatus);
+    }
+
+    // Sắp xếp và phân trang
+    return $query
+        ->orderByDesc('created_at')
+        ->orderByDesc('id')
+        ->paginate($perPage);
+}
 }
