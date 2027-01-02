@@ -176,6 +176,16 @@ export default function Accounts({ view }) {
     }));
 
     const [loading, setLoading] = useState(false);
+    // Phân trang danh sách khách hàng
+    const [customerPage, setCustomerPage] = useState(1);
+    const [customerPageSize, setCustomerPageSize] = useState(10);
+
+    const [customerMeta, setCustomerMeta] = useState({
+        current_page: 1,
+        per_page: 10,
+        last_page: 1,
+        total: 0
+    });
     const [errorMsg, setErrorMsg] = useState("");
     const [busyId, setBusyId] = useState(null);
 
@@ -241,9 +251,9 @@ export default function Accounts({ view }) {
 
                 try {
                     const data = await getCustomers({
-                        page: 1,
-                        per_page: 10
-                    }, controller.signal);
+                    page: customerPage,
+                    per_page: customerPageSize
+                }, controller.signal);
 
                     if (controller.signal.aborted) return;
 
@@ -267,6 +277,7 @@ export default function Accounts({ view }) {
                     }));
 
                     updateDataset("customers", rows);
+                    setCustomerMeta(data.meta);
                 } catch (err) {
                     if (!controller.signal.aborted) {
                         updateDataset("customers", []);
@@ -333,7 +344,7 @@ export default function Accounts({ view }) {
         return () => {
             cancelled = true;
         };
-    }, [view, meta.title, updateDataset]);
+    }, [view, meta.title, updateDataset, customerPage, customerPageSize]);
 
     const currentRows = datasets[meta.sourceKey];
     const activeFilter = filters[view] || { search: "", status: "all" };
@@ -720,7 +731,7 @@ export default function Accounts({ view }) {
                 <div className="card-title">
                     <h2>
                         Danh sách {meta.title.toLocaleLowerCase("vi")}
-                        <span className="count">{filteredRows.length}</span>
+                        <span className="count">{view === "customers"? customerMeta.total: filteredRows.length}</span>
                     </h2>
                 </div>
 
@@ -883,6 +894,83 @@ export default function Accounts({ view }) {
                         ))
                     )}
                 </DataTable>
+                {view === "customers" && !errorMsg && (
+                    <footer className="pager">
+                        <span>
+                            Hiển thị{" "}
+                            {customerMeta.total === 0
+                                ? 0
+                                : (customerMeta.current_page - 1)
+                                    * customerMeta.per_page + 1}
+                            {" - "}
+                            {Math.min(
+                                customerMeta.current_page * customerMeta.per_page,
+                                customerMeta.total
+                            )}
+                            {" / "}
+                            {customerMeta.total} khách hàng
+                        </span>
+
+                        <label
+                            style={{
+                                display: "flex",
+                                alignItems: "center",
+                                flexDirection: "row",
+                                gap: "10px",
+                                margin: 0,
+                                whiteSpace: "nowrap"
+                            }}
+                        >
+                            Số dòng:
+                            <select
+                                value={customerPageSize}
+                                disabled={loading}
+                                style={{
+                                    width: "75px",
+                                    height: "40px",
+                                    margin: 0,
+                                    padding: "0 10px"
+                                }}
+                                onChange={(e) => {
+                                    setCustomerPageSize(Number(e.target.value));
+                                    setCustomerPage(1);
+                                }}
+                            >
+                                {[1, 2, 3, 4, 5, 10, 15, 20, 50].map(size => (
+                                    <option key={size} value={size}>
+                                        {size}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+
+                        <button
+                            type="button"
+                            className="btn"
+                            disabled={customerPage <= 1 || loading}
+                            onClick={() => setCustomerPage(prev => prev - 1)}
+                        >
+                            <Icon>chevron_left</Icon>
+                            Trước
+                        </button>
+
+                        <b>
+                            {customerMeta.current_page} / {customerMeta.last_page}
+                        </b>
+
+                        <button
+                            type="button"
+                            className="btn"
+                            disabled={
+                                customerPage >= customerMeta.last_page || loading
+                            }
+                            onClick={() => setCustomerPage(prev => prev + 1)}
+                        >
+                            Sau
+                            <Icon>chevron_right</Icon>
+                        </button>
+                    </footer>
+                )}
             </section>
 
             {/* Modal Thêm / Sửa Khách hàng hoặc Người bán */}
