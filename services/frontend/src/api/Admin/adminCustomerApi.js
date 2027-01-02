@@ -9,3 +9,14 @@ export async function getCustomers(params = {}, signal) {
 
     return response.data.data;
 }
+// Lấy thông tin chi tiết khách hàng theo ID
+export async function getCustomerById(id, signal) {
+    const response = await apiClient.get(
+        `/admin/customers/${id}`,
+        {
+            signal
+        }
+    );
+
+    return response.data.data;
+}

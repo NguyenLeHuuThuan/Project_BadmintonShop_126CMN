@@ -9,7 +9,7 @@ import {
     StatusBadge,
     Toast,
 } from "./components";
-import { getCustomers } from "../api/Admin/adminCustomerApi";
+import { getCustomers, getCustomerById } from "../api/Admin/adminCustomerApi";
 import {
     approveAdminSellerRegistration,
     createAdminSeller,
@@ -209,6 +209,13 @@ export default function Accounts({ view }) {
 
     const [toast, setToast] = useState({ message: "", error: false });
     const toastTimerRef = useRef(null);
+    const customerDetailRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            customerDetailRef.current?.abort();
+        };
+    }, [view]);
 
     const showToast = useCallback((message, error = false) => {
         setToast({ message, error });
@@ -438,6 +445,7 @@ export default function Accounts({ view }) {
 
     // ---------- Khách hàng (giữ mock cũ) ----------
     const handleAddCustomer = () => {
+        customerDetailRef.current?.abort();
         setFormError("");
         setEditingItem({
             id: null,
@@ -464,19 +472,70 @@ export default function Accounts({ view }) {
 
     const handleOpenEdit = async (row) => {
         setFormError("");
-        setEditingItem({ ...row, password: "" });
 
-        if (view === "sellers") {
+        // Xem chi tiết khách hàng từ database
+        if (view === "customers") {
+            customerDetailRef.current?.abort();
+
+            const controller = new AbortController();
+            customerDetailRef.current = controller;
+
             try {
-                const res = await getAdminSeller(row.id);
-                if (res.data?.data) {
-                    setEditingItem({ ...res.data.data, password: "" });
+                const customer = await getCustomerById(
+                    row.id,
+                    controller.signal
+                );
+
+                if (controller.signal.aborted) return;
+
+                setEditingItem({
+                    ...customer,
+                    code: `KH${String(customer.id).padStart(3, "0")}`,
+                    phone: customer.phone ?? "",
+                    address: customer.address ?? "",
+                    birthday: customer.birthday ?? "",
+                    gender: customer.gender ?? "",
+                    status: customer.status === "banned"
+                        ? "locked"
+                        : customer.status,
+                    createdAt: customer.created_at
+                        ? new Date(customer.created_at)
+                            .toLocaleDateString("vi-VN")
+                        : "—"
+                });
+            } catch (err) {
+                if (!controller.signal.aborted) {
+                    showToast(
+                        getApiErrorMessage(
+                            err,
+                            "Không thể tải thông tin khách hàng."
+                        ),
+                        true
+                    );
                 }
-            } catch {
-                // Giữ dữ liệu hiện có trong dòng nếu request chi tiết lỗi
             }
+
+            return;
         }
-    };
+
+    // Giữ nguyên logic người bán
+    setEditingItem({ ...row, password: "" });
+
+    if (view === "sellers") {
+        try {
+            const res = await getAdminSeller(row.id);
+
+            if (res.data?.data) {
+                setEditingItem({
+                    ...res.data.data,
+                    password: ""
+                });
+            }
+        } catch {
+            // Giữ dữ liệu hiện có nếu request chi tiết lỗi
+        }
+    }
+};
 
     const handleSaveForm = async (e) => {
         e.preventDefault();
@@ -1020,6 +1079,11 @@ export default function Accounts({ view }) {
             {/* Modal Thêm / Sửa Khách hàng hoặc Người bán */}
             {editingItem && (view === "customers" || view === "sellers") && (
                 <Dialog
+                variant={
+                    view === "customers" && editingItem.id != null
+                        ? "customer-detail"
+                        : undefined
+                }
                     title={
                         editingItem.id === null
                             ? view === "customers"
@@ -1035,6 +1099,18 @@ export default function Accounts({ view }) {
                     }}
                 >
                     <form onSubmit={handleSaveForm} style={{ display: "grid", gap: 14 }}>
+                        <div
+    style={
+        view === "customers" && editingItem.id != null
+            ? {
+                display: "grid",
+                gridTemplateColumns:
+                    "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
+                gap: 14
+            }
+            : { display: "contents" }
+    }
+>
                         <label>
                             Họ tên *
                             <input
@@ -1083,7 +1159,77 @@ export default function Accounts({ view }) {
                                 <option value="locked">Đã khóa</option>
                             </select>
                         </label>
+                        </div>
+                        {/* Thông tin chi tiết khách hàng */}
+                        {view === "customers" && editingItem.id != null && (
+                            <div
+                                style={{
+                                    display: "grid",
+                                    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                                    gap: 14,
+                                    padding: 16,
+                                    backgroundColor: "#f8fafc",
+                                    border: "1px solid #e2e8f0",
+                                    borderRadius: 12,
+                                    fontSize: 14,
+                                    overflowWrap: "anywhere"
+                                }}
+                            >
+                                <strong
+                                    style={{
+                                        gridColumn: "1 / -1",
+                                        fontSize: 16,
+                                        color: "#172b4d"
+                                    }}
+                                >
+                                    Thông tin bổ sung
+                                </strong>
 
+                                <div>
+                                    <strong>Tên đăng nhập</strong>
+                                    <div style={{ marginTop: 5 }}>
+                                        {editingItem.username || "Chưa cập nhật"}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <strong>Ngày đăng ký</strong>
+                                    <div style={{ marginTop: 5 }}>
+                                        {editingItem.createdAt || "Chưa cập nhật"}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <strong>Ngày sinh</strong>
+                                    <div style={{ marginTop: 5 }}>
+                                        {editingItem.birthday
+                                            ? new Date(editingItem.birthday)
+                                                .toLocaleDateString("vi-VN")
+                                            : "Chưa cập nhật"}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <strong>Giới tính</strong>
+                                    <div style={{ marginTop: 5 }}>
+                                        {editingItem.gender === "male"
+                                            ? "Nam"
+                                            : editingItem.gender === "female"
+                                            ? "Nữ"
+                                            : editingItem.gender === "other"
+                                            ? "Khác"
+                                            : "Chưa cập nhật"}
+                                    </div>
+                                </div>
+
+                                <div style={{ gridColumn: "1 / -1" }}>
+                                    <strong>Địa chỉ</strong>
+                                    <div style={{ marginTop: 5 }}>
+                                        {editingItem.address || "Chưa cập nhật"}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                         {view === "sellers" && editingItem.id === null && (
                             <label>
                                 Mật khẩu (tối thiểu 8 ký tự, để trống sẽ tự tạo)

@@ -64,4 +64,27 @@ public function getCustomers(
         ->orderByDesc('id')
         ->paginate($perPage);
 }
+    /**
+     * Lấy thông tin chi tiết khách hàng theo ID.
+     */
+    public function getCustomerById(int $id): User
+    {
+        return User::query()
+            ->select([
+                'id',
+                'name',
+                'username',
+                'email',
+                'phone',
+                'address',
+                'birthday',
+                'gender',
+                'avatar',
+                'status',
+                'created_at',
+                'updated_at',
+            ])
+            ->where('role', UserRole::CUSTOMER->value)
+            ->findOrFail($id);
+    }
 }

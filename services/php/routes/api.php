@@ -59,6 +59,9 @@ Route::middleware(['auth:sanctum', 'role:admin'])
         Route::get('/dashboard/order-status', [AdminDashboardController::class, 'orderStatus']);
         // Quản lý khách hàng
         Route::get('/customers', [AdminCustomerController::class, 'index']);
+        // Xem chi tiết khách hàng
+        Route::get('/customers/{id}', [AdminCustomerController::class, 'show'])
+            ->whereNumber('id');
         // Sản phẩm: xem/tìm kiếm/lọc & ẩn/hiện
         Route::get('/products', [AdminProductController::class, 'index']);
         Route::patch('/products/{product}/visibility', [AdminProductController::class, 'updateVisibility']);

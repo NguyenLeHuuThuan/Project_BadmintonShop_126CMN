@@ -52,4 +52,16 @@ public function index(Request $request): JsonResponse
     ], 'Lấy danh sách khách hàng thành công')
         ->header('Cache-Control', 'no-store');
 }
+    /**
+     * Xem thông tin chi tiết khách hàng.
+     */
+    public function show(int $id): JsonResponse
+    {
+        $customer = $this->customerService->getCustomerById($id);
+
+        return $this->success(
+            $customer,
+            'Lấy thông tin chi tiết khách hàng thành công'
+        )->header('Cache-Control', 'no-store');
+    }
 }
