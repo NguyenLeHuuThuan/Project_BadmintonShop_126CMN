@@ -20,6 +20,8 @@ class Review extends Model
     {
         return [
             'is_approved' => 'boolean',
+            'rating' => 'integer',
+            'replied_at' => 'datetime',
         ];
     }
 
@@ -36,5 +38,11 @@ class Review extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    // KAN-94 - Người thực hiện phản hồi đánh giá
+    public function repliedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'replied_by');
     }
 }
