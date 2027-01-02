@@ -70,6 +70,9 @@ Route::middleware(['auth:sanctum', 'role:admin'])
             // Khóa và mở khóa tài khoản khách hàng
         Route::patch('/customers/{id}/status', [AdminCustomerController::class, 'updateStatus'])
             ->whereNumber('id');
+        // Xóa mềm tài khoản khách hàng
+        Route::delete('/customers/{id}', [AdminCustomerController::class, 'destroy'])
+            ->whereNumber('id');
         // Sản phẩm: xem/tìm kiếm/lọc & ẩn/hiện
         Route::get('/products', [AdminProductController::class, 'index']);
         Route::patch('/products/{product}/visibility', [AdminProductController::class, 'updateVisibility']);

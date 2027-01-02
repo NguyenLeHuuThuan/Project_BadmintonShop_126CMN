@@ -47,3 +47,11 @@ export async function updateCustomerStatus(id, status) {
 
     return response.data.data;
 }
+// Xóa mềm tài khoản khách hàng
+export async function deleteCustomer(id) {
+    const response = await apiClient.delete(
+        `/admin/customers/${id}`
+    );
+
+    return response.data;
+}

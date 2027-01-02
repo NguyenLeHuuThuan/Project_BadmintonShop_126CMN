@@ -9,7 +9,7 @@ import {
     StatusBadge,
     Toast,
 } from "./components";
-import { getCustomers, getCustomerById, createCustomer, updateCustomer, updateCustomerStatus } from "../api/Admin/adminCustomerApi";
+import { getCustomers, getCustomerById, createCustomer, updateCustomer, updateCustomerStatus, deleteCustomer } from "../api/Admin/adminCustomerApi";
 import {
     approveAdminSellerRegistration,
     createAdminSeller,
@@ -771,7 +771,37 @@ if (view === "customers") {
             setBusyId(null);
         }
     };
+    // Xác nhận xóa mềm khách hàng
+const handleConfirmDeleteCustomer = async () => {
+    if (view !== "customers" || !deleteTarget || deleting) return;
 
+    setDeleting(true);
+    setDeleteError("");
+
+    try {
+        const result = await deleteCustomer(deleteTarget.id);
+
+        setDeleteTarget(null);
+
+        // Quay lại trang trước nếu xóa dòng cuối cùng
+        if (filteredRows.length === 1 && customerPage > 1) {
+            setCustomerPage(prev => Math.max(1, prev - 1));
+        }
+
+        // Tải lại danh sách từ database
+        setCustomerRefresh(prev => prev + 1);
+
+        showToast(result.message || "Xóa khách hàng thành công!");
+    } catch (err) {
+        setDeleteError(
+            err.response?.status === 404
+                ? "Khách hàng không tồn tại hoặc đã bị xóa."
+                : getApiErrorMessage(err, "Không thể xóa khách hàng.")
+        );
+    } finally {
+        setDeleting(false);
+    }
+};
     const handleConfirmDeleteSeller = async () => {
         if (!deleteTarget || deleting) return;
         setDeleting(true);
@@ -1073,6 +1103,22 @@ if (view === "customers") {
                                                 >
                                                     {row.status === "active" ? "Khóa" : "Mở khóa"}
                                                 </button>
+                                                {view === "customers" && (
+                                                <button
+                                                    type="button"
+                                                    className="icon-btn"
+                                                    title="Xóa khách hàng"
+                                                    aria-label={`Xóa ${row.name}`}
+                                                    style={{ color: "#dc2626" }}
+                                                    disabled={deleting || busyId !== null}
+                                                    onClick={() => {
+                                                        setDeleteError("");
+                                                        setDeleteTarget(row);
+                                                    }}
+                                                >
+                                                    <Icon>delete</Icon>
+                                                </button>
+                                            )}
                                                 {view === "sellers" && (
                                                     <button
                                                         type="button"
@@ -1375,9 +1421,33 @@ if (view === "customers") {
                     </form>
                 </Dialog>
             )}
-
+            {/* Modal xác nhận xóa khách hàng */}
+{view === "customers" && deleteTarget && (
+    <ConfirmModal
+        title="Xóa khách hàng?"
+        confirmLabel="Xóa"
+        danger
+        busy={deleting}
+        error={deleteError}
+        onClose={() => {
+            if (!deleting) {
+                setDeleteError("");
+                setDeleteTarget(null);
+            }
+        }}
+        onConfirm={handleConfirmDeleteCustomer}
+    >
+        Bạn có chắc chắn muốn xóa khách hàng{" "}
+        <strong>{deleteTarget.name}</strong>{" "}
+        ({deleteTarget.code})?
+        <br />
+        <br />
+        Tài khoản sẽ được ẩn khỏi danh sách khách hàng.
+        Dữ liệu và lịch sử giao dịch vẫn được lưu giữ.
+    </ConfirmModal>
+)}
             {/* Modal Xóa Người bán */}
-            {deleteTarget && (
+            {view === "sellers" && deleteTarget && (
                 <ConfirmModal
                     title="Xóa người bán?"
                     confirmLabel="Xóa"

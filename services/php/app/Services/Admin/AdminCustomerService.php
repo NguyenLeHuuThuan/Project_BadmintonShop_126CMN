@@ -169,4 +169,15 @@ public function getCustomers(
 
         return $this->getCustomerById($customer->id);
     }
+        /**
+     * Xóa mềm tài khoản khách hàng.
+     */
+    public function deleteCustomer(int $id): void
+    {
+        $customer = User::query()
+            ->where('role', UserRole::CUSTOMER->value)
+            ->findOrFail($id);
+
+        $customer->delete();
+    }
 }

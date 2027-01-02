@@ -126,4 +126,16 @@ public function index(Request $request): JsonResponse
             $message
         )->header('Cache-Control', 'no-store');
     }
+        /**
+     * Xóa mềm tài khoản khách hàng.
+     */
+    public function destroy(int $id): JsonResponse
+    {
+        $this->customerService->deleteCustomer($id);
+
+        return $this->success(
+            null,
+            'Xóa khách hàng thành công'
+        )->header('Cache-Control', 'no-store');
+    }
 }
